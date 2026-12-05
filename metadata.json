@@ -1,0 +1,6 @@
+{
+  "name": "Shonar Para",
+  "description": "Explore a vibrant 3D open-world Bangladeshi neighborhood with Mamar Tong Dokan tea stall, colorful rickshaws, CNG auto-rickshaws, golden-hour and night modes, PC and mobile controls, and procedural street audio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
