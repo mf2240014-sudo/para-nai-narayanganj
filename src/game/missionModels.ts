@@ -153,22 +153,35 @@ export function createSupercar(
     roughness: 0.14,
     metalness: 0.78,
   });
+  paintMat.userData.keepGlossy = true;
+  paintMat.userData.glossShininess = 145;
+
   const carbonMat = new THREE.MeshStandardMaterial({
     color: stripeHex,
-    roughness: 0.32,
+    roughness: 0.3,
     metalness: 0.55,
   });
+  carbonMat.userData.keepGlossy = true;
+  carbonMat.userData.glossShininess = 75;
+
   const glassMat = new THREE.MeshStandardMaterial({
-    color: 0x0e1824,
+    color: 0x0b1624,
     roughness: 0.06,
-    metalness: 0.72,
+    metalness: 0.8,
   });
+  glassMat.userData.keepGlossy = true;
+  glassMat.userData.glossShininess = 175;
+  glassMat.userData.glossSpecular = 0xdbeafe;
+
   const alloyMat = new THREE.MeshStandardMaterial({
     color: 0xe5e7eb,
-    roughness: 0.18,
+    roughness: 0.16,
     metalness: 0.92,
   });
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.9 });
+  alloyMat.userData.keepGlossy = true;
+  alloyMat.userData.glossShininess = 155;
+
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x131518, roughness: 0.9 });
   const headlightMat = new THREE.MeshStandardMaterial({
     color: 0xe0f7ff,
     emissive: new THREE.Color(0xbae6fd),
@@ -182,85 +195,123 @@ export function createSupercar(
     roughness: 0.12,
   });
 
-  group.add(createContactShadow(shadowTex, 2.75, 5.15, 0.72));
+  group.add(createContactShadow(shadowTex, 2.85, 5.25, 0.72));
 
-  // Wide low aerodynamic chassis (+Z forward)
-  const lower = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.44, 4.62), paintMat);
-  lower.position.set(0, 0.44, 0);
-  lower.castShadow = true;
-  group.add(lower);
+  // Aggressive Lamborghini/Ferrari beveled wedge silhouette (+Z forward)
+  const hullShape = new THREE.Shape();
+  hullShape.moveTo(-2.32, 0.24);
+  hullShape.lineTo(2.30, 0.20);
+  hullShape.lineTo(2.40, 0.36);
+  hullShape.lineTo(2.14, 0.56);
+  hullShape.lineTo(1.22, 0.74);
+  hullShape.lineTo(-1.12, 0.80);
+  hullShape.lineTo(-2.24, 0.78);
+  hullShape.lineTo(-2.36, 0.52);
+  hullShape.closePath();
+  const hullGeo = new THREE.ExtrudeGeometry(hullShape, {
+    depth: 1.96,
+    bevelEnabled: true,
+    bevelThickness: 0.10,
+    bevelSize: 0.06,
+    bevelSegments: 2,
+  });
+  hullGeo.translate(0, 0, -0.98);
+  hullGeo.rotateY(-Math.PI / 2);
+  hullGeo.computeVertexNormals();
+  group.add(new THREE.Mesh(hullGeo, paintMat));
 
-  // Front carbon splitter & sloped nose
-  const splitter = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.1, 0.78), carbonMat);
-  splitter.position.set(0, 0.22, 2.15);
-  group.add(splitter);
+  // Sleek low teardrop fighter-jet canopy glasshouse
+  const cabShape = new THREE.Shape();
+  cabShape.moveTo(-1.72, 0.78);
+  cabShape.lineTo(1.18, 0.72);
+  cabShape.lineTo(0.26, 1.15);
+  cabShape.lineTo(-0.56, 1.16);
+  cabShape.closePath();
+  const cabGeo = new THREE.ExtrudeGeometry(cabShape, {
+    depth: 1.42,
+    bevelEnabled: true,
+    bevelThickness: 0.08,
+    bevelSize: 0.04,
+    bevelSegments: 2,
+  });
+  cabGeo.translate(0, 0, -0.71);
+  cabGeo.rotateY(-Math.PI / 2);
+  cabGeo.computeVertexNormals();
+  group.add(new THREE.Mesh(cabGeo, glassMat));
 
-  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.24, 1.68), paintMat);
-  hood.position.set(0, 0.64, 1.35);
-  hood.rotation.x = 0.14;
-  group.add(hood);
+  // Painted roof spine + roof air scoop + rear mid-engine glass louvers
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.07, 0.92), paintMat);
+  roof.position.set(0, 1.18, -0.14);
+  const scoop = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.13, 0.58), carbonMat);
+  scoop.position.set(0, 1.24, -0.54);
+  group.add(roof, scoop);
 
-  // Center racing stripe
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 4.46), carbonMat);
-  stripe.position.set(0, 0.71, 0.04);
-  group.add(stripe);
-
-  // Low teardrop canopy cabin
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.48, 2.08), glassMat);
-  cabin.position.set(0, 0.9, -0.1);
-  cabin.castShadow = true;
-  group.add(cabin);
-
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.1, 1.3), paintMat);
-  roof.position.set(0, 1.15, -0.18);
-  group.add(roof);
-
-  // Roof intake scoop
-  const scoop = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.56), carbonMat);
-  scoop.position.set(0, 1.24, -0.52);
-  group.add(scoop);
-
-  // Sculpted side intakes / widebody fenders
-  for (const sx of [-1.04, 1.04]) {
-    const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.26, 2.55), carbonMat);
-    skirt.position.set(sx, 0.36, -0.1);
-    group.add(skirt);
-    const fenderRear = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 1.25), paintMat);
-    fenderRear.position.set(sx * 0.98, 0.62, -1.35);
-    group.add(fenderRear);
+  for (let lz = -0.82; lz >= -1.66; lz -= 0.21) {
+    const louver = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.04, 0.12), carbonMat);
+    louver.position.set(0, 0.99 + (lz + 0.82) * 0.2, lz);
+    louver.rotation.x = 0.26;
+    group.add(louver);
   }
 
-  // Elevated GT carbon rear spoiler wing
-  const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.08, 0.48), carbonMat);
-  wingBlade.position.set(0, 1.18, -2.14);
-  wingBlade.rotation.x = -0.14;
+  // Front carbon aero splitter, twin intake grille & rear diffuser
+  const splitter = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.09, 0.78), carbonMat);
+  splitter.position.set(0, 0.19, 2.18);
+  const noseIntake = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.18, 0.12), carbonMat);
+  noseIntake.position.set(0, 0.34, 2.38);
+  const rearDiff = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.24, 0.26), carbonMat);
+  rearDiff.position.set(0, 0.27, -2.32);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 1.25), carbonMat);
+  stripe.position.set(0, 0.67, 1.56);
+  stripe.rotation.x = 0.19;
+  group.add(splitter, noseIntake, rearDiff, stripe);
+
+  // Widebody carbon side skirts, dramatic mid-engine side air ducts & aero mirrors
+  for (const sx of [-1, 1]) {
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 2.42), carbonMat);
+    skirt.position.set(sx * 1.08, 0.26, -0.04);
+    const duct = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, 0.68), carbonMat);
+    duct.position.set(sx * 1.07, 0.56, -0.68);
+    duct.rotation.y = sx * -0.14;
+    const fenderRear = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 1.26), paintMat);
+    fenderRear.position.set(sx * 1.04, 0.64, -1.38);
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 0.14), paintMat);
+    mirror.position.set(sx * 1.04, 0.88, 0.52);
+    mirror.rotation.y = sx * -0.22;
+    group.add(skirt, duct, fenderRear, mirror);
+  }
+
+  // Swan-neck elevated GT carbon rear spoiler wing
+  const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.075, 0.46), carbonMat);
+  wingBlade.position.set(0, 1.18, -2.18);
+  wingBlade.rotation.x = -0.15;
   group.add(wingBlade);
-  for (const sx of [-0.68, 0.68]) {
-    const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.52, 0.28), carbonMat);
-    pylon.position.set(sx, 0.92, -2.06);
-    group.add(pylon);
-    const endplate = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.56), paintMat);
-    endplate.position.set(sx * 1.56, 1.16, -2.14);
-    group.add(endplate);
+  for (const sx of [-0.66, 0.66]) {
+    const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.46, 0.26), carbonMat);
+    pylon.position.set(sx, 0.94, -2.08);
+    const endplate = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.56), paintMat);
+    endplate.position.set(sx * 1.62, 1.16, -2.18);
+    group.add(pylon, endplate);
   }
 
-  // Aggressive LED headlight strips & full-width neon rear lightbar
-  for (const sx of [-0.68, 0.68]) {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.09, 0.08), headlightMat);
-    hl.position.set(sx, 0.56, 2.31);
+  // Razor-sharp Y-inspired LED headlight blades & full-width neon rear lightbar
+  for (const sx of [-1, 1]) {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.075, 0.12), headlightMat);
+    hl.position.set(sx * 0.72, 0.52, 2.28);
+    hl.rotation.y = sx * 0.24;
+    hl.rotation.x = 0.22;
     group.add(hl);
   }
-  const tailBar = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.1, 0.08), taillightMat);
-  tailBar.position.set(0, 0.62, -2.31);
+  const tailBar = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.09, 0.08), taillightMat);
+  tailBar.position.set(0, 0.68, -2.38);
   group.add(tailBar);
 
-  // Subtle underglow cyan neon rim (adds instant street-race vibe!)
+  // Subtle underglow cyan neon rim
   const underglow = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.9, 4.1),
+    new THREE.PlaneGeometry(1.95, 4.2),
     new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.22,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -270,7 +321,7 @@ export function createSupercar(
   underglow.position.y = 0.06;
   group.add(underglow);
 
-  // Twin animated cyan-orange Nitro exhaust flames
+  // Quad chrome exhausts + twin animated cyan Nitro flames
   const nitroFlames: THREE.Mesh[] = [];
   const flameGeo = new THREE.ConeGeometry(0.14, 1.35, 8);
   flameGeo.rotateX(-Math.PI / 2);
@@ -282,14 +333,15 @@ export function createSupercar(
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
-  for (const sx of [-0.42, 0.42]) {
-    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.28, 8), alloyMat);
+  for (const sx of [-0.52, -0.34, 0.34, 0.52]) {
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.074, 0.26, 8), alloyMat);
     pipe.rotation.x = Math.PI / 2;
-    pipe.position.set(sx, 0.34, -2.34);
+    pipe.position.set(sx, 0.32, -2.4);
     group.add(pipe);
-
+  }
+  for (const sx of [-0.43, 0.43]) {
     const flame = new THREE.Mesh(flameGeo, flameMat);
-    flame.position.set(sx, 0.34, -2.42);
+    flame.position.set(sx, 0.32, -2.48);
     flame.visible = false;
     group.add(flame);
     nitroFlames.push(flame);
@@ -834,14 +886,14 @@ export function createNationalArtifact(): { group: THREE.Group; relic: THREE.Gro
   const relic = new THREE.Group();
   relic.position.y = 2.15;
   const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), gold);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.06, 8, 18), gold);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.06, 6, 12), gold);
   const crown = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.42, 6), gold);
   crown.position.y = 0.38;
   relic.add(core, ring, crown);
   group.add(relic);
 
   const beam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.9, 1.2, 8.5, 16, 1, true),
+    new THREE.CylinderGeometry(0.9, 1.2, 8.5, 10, 1, true),
     new THREE.MeshBasicMaterial({
       color: 0xffd24c,
       transparent: true,
@@ -878,13 +930,13 @@ export function createEncryptedDataCore(): { group: THREE.Group; ring: THREE.Obj
 
   const ring = new THREE.Group();
   ring.position.y = 2.1;
-  const torus = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.06, 8, 20), cyanMat);
+  const torus = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.06, 6, 12), cyanMat);
   const cube = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), cyanMat);
   ring.add(torus, cube);
   group.add(ring);
 
   const beam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.85, 1.15, 7.5, 16, 1, true),
+    new THREE.CylinderGeometry(0.85, 1.15, 7.5, 10, 1, true),
     new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       transparent: true,
@@ -1000,7 +1052,7 @@ export function createExtractionHelicopter(): HelicopterRig {
     mainRotor.add(blade);
   }
   const blurDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(5.35, 24),
+    new THREE.CircleGeometry(5.35, 12),
     new THREE.MeshBasicMaterial({
       color: 0xcbd5e1,
       transparent: true,
@@ -1214,10 +1266,20 @@ export function createRaceGate(isDrift: boolean, isFinish: boolean): {
   const sub = isFinish ? 'CHASHARA GRAND FINALE' : isDrift ? '+NITRO RECHARGE' : 'STREET CHAMPIONSHIP';
   const hexStr = isFinish ? '#4ade80' : isDrift ? '#fbbf24' : '#38bdf8';
   const tex = createBannerSignTexture(label, sub, '#0b101b', hexStr);
-  const banner = new THREE.Mesh(
-    new THREE.PlaneGeometry(halfSpan * 1.4, 2.2),
-    new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
+  const bMat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide });
+  const banner = new THREE.Group();
+  const bFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(halfSpan * 1.4 + 0.16, 2.34, 0.16),
+    new THREE.MeshLambertMaterial({ color: 0x0b101b })
   );
+  banner.add(bFrame);
+  const bFront = new THREE.Mesh(new THREE.PlaneGeometry(halfSpan * 1.4, 2.2), bMat);
+  bFront.position.z = 0.09;
+  banner.add(bFront);
+  const bBack = new THREE.Mesh(new THREE.PlaneGeometry(halfSpan * 1.4, 2.2), bMat);
+  bBack.position.z = -0.09;
+  bBack.rotation.y = Math.PI;
+  banner.add(bBack);
   banner.position.set(0, h + 1.45, 0);
   group.add(banner);
 
@@ -1277,7 +1339,7 @@ export function createNitroPad(): THREE.Group {
 export function createSkyRing(colorHex = 0xfbbf24): THREE.Group {
   const g = new THREE.Group();
   const torus = new THREE.Mesh(
-    new THREE.TorusGeometry(9.5, 0.55, 10, 28),
+    new THREE.TorusGeometry(9.5, 0.55, 6, 12),
     new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,
@@ -1285,7 +1347,7 @@ export function createSkyRing(colorHex = 0xfbbf24): THREE.Group {
     })
   );
   const inner = new THREE.Mesh(
-    new THREE.RingGeometry(7.2, 9.2, 28),
+    new THREE.RingGeometry(7.2, 9.2, 12),
     new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,
@@ -1302,7 +1364,7 @@ export function createSkyRing(colorHex = 0xfbbf24): THREE.Group {
 export function createMissionBeacon(colorHex = 0xf59e0b, radius = 4.2, height = 28): THREE.Group {
   const g = new THREE.Group();
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(radius * 0.78, radius, 32),
+    new THREE.RingGeometry(radius * 0.78, radius, 12),
     new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,
@@ -1316,7 +1378,7 @@ export function createMissionBeacon(colorHex = 0xf59e0b, radius = 4.2, height = 
   g.add(ring);
 
   const shaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius * 0.7, radius * 0.9, height, 20, 1, true),
+    new THREE.CylinderGeometry(radius * 0.7, radius * 0.9, height, 10, 1, true),
     new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,

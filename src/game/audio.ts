@@ -40,6 +40,9 @@ export class StreetAudioEngine {
   private sirenOsc: OscillatorNode | null = null;
   private sirenGain: GainNode | null = null;
   private sirenPhase = 0;
+  private crowdGain: GainNode | null = null;
+  private crowdPhase = 0;
+  private streetHornTimer = 5.5;
   private enabled = false;
   private userMutedExplicitly = false;
   private nightAmount = 0;
@@ -180,6 +183,33 @@ export class StreetAudioEngine {
       this.sirenGain.connect(this.masterGain);
       sirOsc.start();
       this.sirenOsc = sirOsc;
+
+      // Subtle Bangladeshi bazar/footpath crowd chatter murmur (dual formant bandpass pink noise)
+      const crowdSrcA = this.ctx.createBufferSource();
+      crowdSrcA.buffer = buf;
+      crowdSrcA.loop = true;
+      const crowdFilterA = this.ctx.createBiquadFilter();
+      crowdFilterA.type = 'bandpass';
+      crowdFilterA.frequency.value = 620;
+      crowdFilterA.Q.value = 1.5;
+
+      const crowdSrcB = this.ctx.createBufferSource();
+      crowdSrcB.buffer = buf;
+      crowdSrcB.loop = true;
+      const crowdFilterB = this.ctx.createBiquadFilter();
+      crowdFilterB.type = 'bandpass';
+      crowdFilterB.frequency.value = 1180;
+      crowdFilterB.Q.value = 2.1;
+
+      this.crowdGain = this.ctx.createGain();
+      this.crowdGain.gain.value = 0.0;
+      crowdSrcA.connect(crowdFilterA);
+      crowdFilterA.connect(this.crowdGain);
+      crowdSrcB.connect(crowdFilterB);
+      crowdFilterB.connect(this.crowdGain);
+      this.crowdGain.connect(this.masterGain);
+      crowdSrcA.start(0, 0.2);
+      crowdSrcB.start(0, 1.1);
     }
 
     if (this.ctx.state === 'suspended') {
@@ -221,7 +251,8 @@ export class StreetAudioEngine {
     isSpeedboat: boolean,
     rainAmount = 0,
     wantedStars = 0,
-    nearestCopDist = 999
+    nearestCopDist = 999,
+    crowdDensity = 0
   ): void {
     this.nightAmount = nightAmount;
     if (!this.enabled || !this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
@@ -235,6 +266,28 @@ export class StreetAudioEngine {
     // Monsoon rain sound bed
     if (this.rainGain) {
       this.rainGain.gain.setTargetAtTime(rainAmount * 0.24, t, 0.35);
+    }
+
+    // Bustling footpath / Swarnapatti / Shaheed Minar crowd murmur & occasional distant street horns
+    if (this.crowdGain) {
+      this.crowdPhase += dt * 1.4;
+      const flutter = 0.84 + 0.16 * Math.sin(this.crowdPhase * 2.1) * Math.cos(this.crowdPhase * 0.9);
+      const rainDuck = Math.max(0.25, 1 - rainAmount * 0.65);
+      const musicDuck = this.musicStyle === 'none' ? 1 : 0.3;
+      const nightScale = 1 - nightAmount * 0.28;
+      const target = Math.max(0, Math.min(1, crowdDensity)) * 0.068 * flutter * rainDuck * musicDuck * nightScale;
+      this.crowdGain.gain.setTargetAtTime(target, t, 0.25);
+    }
+    if (crowdDensity > 0.25 && this.musicStyle === 'none' && rainAmount < 0.7) {
+      this.streetHornTimer -= dt * (0.7 + crowdDensity * 0.6);
+      if (this.streetHornTimer <= 0) {
+        this.streetHornTimer = 6.5 + Math.random() * 8.5;
+        if (Math.random() < 0.58) {
+          this.playRickshawBell(19 + Math.random() * 11);
+        } else {
+          this.playCngHorn(24 + Math.random() * 14);
+        }
+      }
     }
 
     // Police / RAB-11 / BGB emergency wail & yelp siren based on proximity & tier
@@ -1045,6 +1098,120 @@ export class StreetAudioEngine {
     });
   }
 
+  playStoreAlarm(): void {
+    if (!this.enabled || !this.ctx || !this.masterGain) return;
+    const t = this.ctx.currentTime;
+    for (let i = 0; i < 2; i++) {
+      const st = t + i * 0.22;
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(i === 0 ? 1120 : 860, st);
+      osc.frequency.linearRampToValueAtTime(i === 0 ? 1380 : 1080, st + 0.16);
+      filter.type = 'bandpass';
+      filter.frequency.value = 1450;
+      filter.Q.value = 1.6;
+      g.gain.setValueAtTime(0.0001, st);
+      g.gain.linearRampToValueAtTime(0.115, st + 0.012);
+      g.gain.setValueAtTime(0.095, st + 0.14);
+      g.gain.exponentialRampToValueAtTime(0.0001, st + 0.19);
+      osc.connect(filter);
+      filter.connect(g);
+      g.connect(this.masterGain);
+      osc.start(st);
+      osc.stop(st + 0.21);
+    }
+  }
+
+  playLootBagTick(progress = 0): void {
+    if (!this.enabled || !this.ctx || !this.masterGain) return;
+    const t = this.ctx.currentTime;
+    const pitch = 1850 + Math.min(1, progress) * 780;
+    for (let i = 0; i < 2; i++) {
+      const st = t + i * 0.055;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(pitch * (i === 0 ? 1 : 1.24), st);
+      g.gain.setValueAtTime(0.0001, st);
+      g.gain.linearRampToValueAtTime(0.075, st + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, st + 0.11);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(st);
+      osc.stop(st + 0.12);
+    }
+  }
+
+  playLootBanked(): void {
+    if (!this.enabled || !this.ctx || !this.masterGain) return;
+    const t = this.ctx.currentTime;
+    const notes = [392.0, 493.88, 587.33, 783.99, 987.77];
+    notes.forEach((freq, i) => {
+      if (!this.ctx || !this.masterGain) return;
+      const st = t + i * 0.065;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, st);
+      g.gain.setValueAtTime(0.0001, st);
+      g.gain.linearRampToValueAtTime(0.13, st + 0.014);
+      g.gain.exponentialRampToValueAtTime(0.0001, st + 0.65);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(st);
+      osc.stop(st + 0.68);
+    });
+  }
+
+  playTrainHorn(distance = 30): void {
+    if (!this.enabled || !this.ctx || !this.masterGain) return;
+    const atten = Math.max(0.04, Math.min(1, 1 - distance / 135));
+    const t = this.ctx.currentTime;
+    // Classic Bangladesh Railway dual-chime diesel locomotive horn
+    for (const freq of [146.83, 185.0, 220.0]) {
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t);
+      filter.type = 'lowpass';
+      filter.frequency.value = 580;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.068 * atten, t + 0.12);
+      g.gain.setValueAtTime(0.062 * atten, t + 0.72);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
+      osc.connect(filter);
+      filter.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 1.2);
+    }
+  }
+
+  playCrossingBell(distance = 16): void {
+    if (!this.enabled || !this.ctx || !this.masterGain) return;
+    const atten = Math.max(0.03, Math.min(1, 1 - distance / 42));
+    const t = this.ctx.currentTime;
+    for (const [freq, amp] of [
+      [1320, 0.085],
+      [2640, 0.035],
+    ] as const) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(amp * atten, t + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.36);
+    }
+  }
+
   dispose(): void {
     if (this.ctx) {
       this.ctx.close().catch(() => {});
@@ -1059,6 +1226,7 @@ export class StreetAudioEngine {
       this.rainGain = null;
       this.sirenOsc = null;
       this.sirenGain = null;
+      this.crowdGain = null;
       this.noiseBuffer = null;
     }
   }

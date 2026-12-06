@@ -1,13 +1,17 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { StreetAudioEngine, triggerHaptic } from './audio';
 import {
   createCNG,
+  createGpsBeacon,
   createHighwayCar,
+  createLuxurySuv,
+  createMotorbike,
   createPlayerCharacter,
+  createRickshaw,
   createSpeedboat,
   type PlayerRig,
 } from './builders';
+import { updateEnterableInteriors } from './enterableInteriors';
 import {
   createArmoredSpeedboat,
   createExtractionHelicopter,
@@ -16,21 +20,52 @@ import {
   type HelicopterRig,
   type SupercarRig,
 } from './missionModels';
-import { MissionManager, type CinematicCamOverride } from './missions';
+import { MISSION_CATALOG, MissionManager, type CinematicCamOverride } from './missions';
+import {
+  bakeSceneForMobile,
+  detectMobileDevice,
+  remapMat,
+  remapMatArray,
+} from './mobileOptimizer';
 import { SmartNpcAndRainSystem } from './npcSystem';
+import { clearSavedState, loadSavedState, persistSavedState } from './storage';
 import { ProceduralTextureLibrary } from './textures';
 import {
+  BRAHMAPUTRA_CENTER_X,
+  BRAHMAPUTRA_MAX_X,
+  BRAHMAPUTRA_MIN_X,
+  HWY_NORTH_EW_Z,
+  MAYADIP_ISLAND,
+  MEGA_MAP_ROADS,
+  SHITALAKSHYA_CENTER_X,
+  SHITALAKSHYA_MAX_X,
+  SHITALAKSHYA_MIN_X,
+} from './worldScale';
+import {
+  FOOD_MENU_CATALOG,
+  GRAPHICS_ORDER,
+  GRAPHICS_PRESETS,
+  OUTFIT_CATALOG,
+  PROPERTY_CATALOG,
   UPAZILA_LIST,
   VEHICLE_PAINT_SWATCHES,
+  VEHICLE_SHOWROOM_CATALOG,
+  type BikeStyleId,
   type DriveMode,
+  type ElevatorDef,
   type GarageDef,
+  type GpsWaypoint,
+  type GraphicsQuality,
   type HudSnapshot,
   type HudToast,
   type InteractPrompt,
   type LegalVenueDef,
   type LightingMode,
+  type LootableStore,
   type ManagedPointLight,
   type MissionId,
+  type RestaurantCounterDef,
+  type ShowroomStandDef,
   type UpazilaId,
   type WeatherMode,
 } from './types';
@@ -51,19 +86,22 @@ const _camTarget = new THREE.Vector3();
 const _camGoal = new THREE.Vector3();
 const _tmpColorA = new THREE.Color();
 const _tmpColorB = new THREE.Color();
-const _sunsetFog = new THREE.Color('#cc8b5e');
+const _frustum = new THREE.Frustum();
+const _projScreenMatrix = new THREE.Matrix4();
+const _cullSphere = new THREE.Sphere();
+const _sunsetFog = new THREE.Color('#b8ddfa');
 const _nightFog = new THREE.Color('#0b1221');
-const _sunsetKey = new THREE.Color('#ffb469');
+const _sunsetKey = new THREE.Color('#fffaf0');
 const _nightKey = new THREE.Color('#7ca3e8');
-const _sunsetHemiSky = new THREE.Color('#b8c4d4');
+const _sunsetHemiSky = new THREE.Color('#dcf0ff');
 const _nightHemiSky = new THREE.Color('#25365c');
-const _sunsetHemiGround = new THREE.Color('#4a3a2d');
+const _sunsetHemiGround = new THREE.Color('#7c7467');
 const _nightHemiGround = new THREE.Color('#120f10');
-const _sunsetRim = new THREE.Color('#8ca6cc');
+const _sunsetRim = new THREE.Color('#c8e4ff');
 const _nightRim = new THREE.Color('#476299');
-const _rainFog = new THREE.Color('#475563');
+const _rainFog = new THREE.Color('#64748b');
 const _rainNightFog = new THREE.Color('#09101c');
-const _sunDirVec = new THREE.Vector3(-56, 26, -48).normalize();
+const _sunDirVec = new THREE.Vector3(-28, 72, -32).normalize();
 
 const CHAA_FLAVORS = [
   'Special Malai Chaa',
@@ -214,33 +252,33 @@ function createSkyDome(): { mesh: THREE.Mesh; uniforms: Record<string, THREE.IUn
         vec3 d = normalize(vWorldDir);
         float h = clamp(d.y, 0.0, 1.0);
 
-        // Authentic humid golden-hour sunset sky gradient (Narayanganj late-afternoon bikel haze)
-        vec3 sHorizon = vec3(0.84, 0.56, 0.37);
-        vec3 sMid = vec3(0.68, 0.44, 0.36);
-        vec3 sZenith = vec3(0.16, 0.25, 0.42);
-        vec3 sunsetSky = mix(sHorizon, sMid, smoothstep(0.0, 0.24, h));
-        sunsetSky = mix(sunsetSky, sZenith, smoothstep(0.20, 0.85, h));
+        // Bright crisp 12:00 PM sunny Bangladeshi daylight sky (clear azure zenith to soft blue horizon)
+        vec3 sHorizon = vec3(0.75, 0.89, 0.99);
+        vec3 sMid = vec3(0.36, 0.67, 0.95);
+        vec3 sZenith = vec3(0.14, 0.43, 0.84);
+        vec3 sunsetSky = mix(sHorizon, sMid, smoothstep(0.0, 0.28, h));
+        sunsetSky = mix(sunsetSky, sZenith, smoothstep(0.24, 0.86, h));
 
-        // Low atmospheric riverine Mie dust scattering band
-        float hazeBand = exp(-h * 7.5);
-        sunsetSky = mix(sunsetSky, vec3(0.82, 0.56, 0.38), hazeBand * 0.45);
+        // Clean atmospheric blue-white horizon scattering band
+        float hazeBand = exp(-h * 8.0);
+        sunsetSky = mix(sunsetSky, vec3(0.84, 0.93, 1.0), hazeBand * 0.42);
 
-        // Sun glow & warm golden disc (softened by monsoon cloud cover)
+        // Bright high midday sun glow & crisp warm-white solar disc
         float sunDot = max(dot(d, uSunDir), 0.0);
         float sunVis = 1.0 - uRain * 0.78;
-        sunsetSky += vec3(0.98, 0.58, 0.24) * pow(sunDot, 5.0) * 0.46 * sunVis;
-        sunsetSky += vec3(1.0, 0.84, 0.55) * pow(sunDot, 48.0) * 0.82 * sunVis;
-        sunsetSky += vec3(1.0, 0.95, 0.80) * smoothstep(0.996, 0.9988, sunDot) * 1.35 * sunVis;
+        sunsetSky += vec3(0.95, 0.97, 1.0) * pow(sunDot, 7.0) * 0.26 * sunVis;
+        sunsetSky += vec3(1.0, 0.98, 0.90) * pow(sunDot, 64.0) * 0.72 * sunVis;
+        sunsetSky += vec3(1.0, 0.99, 0.93) * smoothstep(0.9965, 0.9989, sunDot) * 1.45 * sunVis;
 
-        // Soft drifting humid sunset clouds
-        if (d.y > 0.02) {
-          vec2 cuv = d.xz / (d.y + 0.16) * 1.45 + vec2(uTime * 0.008, uTime * 0.004);
+        // Fluffy sunlit white afternoon cumulus clouds
+        if (d.y > 0.03) {
+          vec2 cuv = d.xz / (d.y + 0.20) * 1.35 + vec2(uTime * 0.007, uTime * 0.003);
           float cl = fbm(cuv);
-          float mask = smoothstep(0.46, 0.78, cl) * smoothstep(0.02, 0.22, d.y) * (1.0 - smoothstep(0.58, 0.96, d.y));
-          vec3 cloudShadow = vec3(0.44, 0.36, 0.38);
-          vec3 cloudLit = mix(vec3(0.90, 0.68, 0.49), vec3(1.0, 0.88, 0.68), pow(sunDot, 2.0));
-          vec3 cloudCol = mix(cloudShadow, cloudLit, smoothstep(0.46, 0.72, cl) * 0.85 + 0.15);
-          sunsetSky = mix(sunsetSky, cloudCol, mask * 0.58);
+          float mask = smoothstep(0.50, 0.80, cl) * smoothstep(0.03, 0.22, d.y) * (1.0 - smoothstep(0.64, 0.96, d.y));
+          vec3 cloudShadow = vec3(0.76, 0.85, 0.94);
+          vec3 cloudLit = mix(vec3(0.96, 0.98, 1.0), vec3(1.0, 0.99, 0.95), pow(sunDot, 2.0));
+          vec3 cloudCol = mix(cloudShadow, cloudLit, smoothstep(0.50, 0.74, cl) * 0.86 + 0.14);
+          sunsetSky = mix(sunsetSky, cloudCol, mask * 0.68);
         }
 
         // Deep river-city night sky with warm horizon glow
@@ -279,7 +317,7 @@ function createSkyDome(): { mesh: THREE.Mesh; uniforms: Record<string, THREE.IUn
           finalCol = mix(finalCol, rainSky, uRain * 0.78);
         }
         if (d.y < 0.0) {
-          vec3 groundCol = mix(vec3(0.44, 0.31, 0.22), vec3(0.04, 0.06, 0.10), uNight);
+          vec3 groundCol = mix(vec3(0.62, 0.76, 0.88), vec3(0.04, 0.06, 0.10), uNight);
           finalCol = mix(finalCol, groundCol, smoothstep(0.0, -0.18, d.y));
         }
 
@@ -288,7 +326,7 @@ function createSkyDome(): { mesh: THREE.Mesh; uniforms: Record<string, THREE.IUn
     `,
   });
 
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(540, 28, 20), mat);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(540, 12, 10), mat);
   return { mesh, uniforms };
 }
 
@@ -297,6 +335,10 @@ export interface EngineCallbacks {
   onToast: (toast: HudToast) => void;
   onOpenGarage?: (garage: GarageDef) => void;
   onOpenLegalVenue?: (venue: LegalVenueDef) => void;
+  onOpenEmpire?: (tab: 'properties' | 'showroom' | 'style', focusId?: string) => void;
+  onOpenShowroomStand?: (stand: ShowroomStandDef) => void;
+  onOpenElevator?: (elevator: ElevatorDef) => void;
+  onOpenRestaurant?: (counter: RestaurantCounterDef) => void;
 }
 
 export class ShonarParaEngine {
@@ -309,7 +351,7 @@ export class ShonarParaEngine {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private fog: THREE.FogExp2;
-  private envTex: THREE.Texture;
+  private isMobileDevice: boolean;
   private texLib: ProceduralTextureLibrary;
   private audio = new StreetAudioEngine();
 
@@ -323,14 +365,27 @@ export class ShonarParaEngine {
   private npcSystem: SmartNpcAndRainSystem;
   private wantedSystem: WantedAndCourtSystem;
   private player: PlayerRig;
+  private playerRickshaw: {
+    group: THREE.Group;
+    wheels: THREE.Object3D[];
+    pullerLegs?: [THREE.Object3D, THREE.Object3D];
+    accentHex: string;
+  };
   private playerCng: PlayerVehicleRig;
+  private playerBikeRigs: Record<BikeStyleId, PlayerVehicleRig & { paintMat: THREE.MeshStandardMaterial }>;
+  private playerMotorbike: PlayerVehicleRig & { paintMat: THREE.MeshStandardMaterial };
+  private activeBikeStyle: BikeStyleId = 'r15';
   private playerCar: PlayerVehicleRig;
+  private playerSuv: PlayerVehicleRig & { paintMat: THREE.MeshStandardMaterial };
   private playerSupercar: SupercarRig;
   private playerArmoredBoat: ArmoredBoatRig;
   private playerHelicopter: HelicopterRig;
+  private gpsBeacon: { group: THREE.Group; ring: THREE.Mesh; pillarMat: THREE.MeshBasicMaterial };
   private paintMatsCar: THREE.MeshStandardMaterial[] = [];
+  private paintMatsSuv: THREE.MeshStandardMaterial[] = [];
   private paintMatsSupercar: THREE.MeshStandardMaterial[] = [];
   private paintMatsCng: THREE.MeshStandardMaterial[] = [];
+  private paintMatsMotorbike: THREE.MeshStandardMaterial[] = [];
   private rideBoat: { group: THREE.Group; lanternMat: THREE.MeshStandardMaterial };
   private boatMuzzleTimer = 0;
 
@@ -371,6 +426,12 @@ export class ShonarParaEngine {
   private chaaBoostTimer = 0;
   private driveMode: DriveMode = 'foot';
   private activeRide: ActiveBoatRide | null = null;
+  private activeLiftRide: {
+    elevator: ElevatorDef;
+    targetFloorIdx: number;
+    phase: 'entering' | 'riding' | 'exiting';
+    timer: number;
+  } | null = null;
   private lastSafePos = new THREE.Vector3(12.2, 0.16, 21.6);
   private currentUpazila: UpazilaId = 'sadar';
 
@@ -405,17 +466,57 @@ export class ShonarParaEngine {
   private weather: WeatherMode = 'clear';
   private rainBlend = 0;
   private nightBlend = 0;
-  private taka = 1000;
+  private taka = 2500;
   private respect = 0;
   private nitro = 100;
-  private vehicleHealthByMode: Record<'cng' | 'car' | 'supercar', number> = {
+  private playerHealth = 100;
+  private playerStamina = 100;
+  private gameMinutes = 12 * 60;
+  private inMainMenu = true;
+  private hasSavedGame = false;
+  private graphicsQuality: GraphicsQuality = 'smooth';
+  private cullScale = 0.82;
+  private activeViewDist = 110;
+  private maxVisibleNpcs = 4;
+  private rainFactor = 0.56;
+  private ownedProperties: string[] = [];
+  private pendingIncome = 0;
+  private incomeTickAccum = 0;
+  private ownedVehicles: Array<Exclude<DriveMode, 'foot'>> = ['rickshaw', 'cng', 'car'];
+  private lastLandVehicle: Exclude<DriveMode, 'foot'> = 'car';
+  private activeOutfitId = 'street_jacket';
+  private sunglassesEquipped = false;
+  private gpsWaypoint: GpsWaypoint | null = null;
+  private punchAnimTimer = 0;
+  private saveDirty = false;
+  private saveTimer = 0;
+  private trainCycle = 0;
+  private trainHornPlayed = false;
+  private crossingBellTimer = 0;
+  private activeLoot: {
+    store: LootableStore;
+    elapsed: number;
+    duration: number;
+    estimatedLoot: number;
+    alarmPulse: number;
+    tickPulse: number;
+  } | null = null;
+  private carriedLootTaka = 0;
+  private carriedLootFrom: string | null = null;
+  private vehicleHealthByMode: Record<'rickshaw' | 'cng' | 'motorbike' | 'car' | 'suv' | 'supercar', number> = {
+    rickshaw: 100,
     cng: 100,
+    motorbike: 100,
     car: 100,
+    suv: 100,
     supercar: 100,
   };
-  private vehiclePaintByMode: Record<'cng' | 'car' | 'supercar', string> = {
+  private vehiclePaintByMode: Record<'rickshaw' | 'cng' | 'motorbike' | 'car' | 'suv' | 'supercar', string> = {
+    rickshaw: '#be185d',
     cng: '#0d7a4f',
+    motorbike: '#e11d48',
     car: '#d63638',
+    suv: '#e8ecee',
     supercar: '#d63638',
   };
   private smokeTimer = 0;
@@ -464,21 +565,22 @@ export class ShonarParaEngine {
     this.container = container;
     this.callbacks = callbacks;
     this.isSoftwareGl = detectSoftwareWebGL();
+    this.isMobileDevice = detectMobileDevice();
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: !this.isSoftwareGl && !this.isMobileDevice,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.04;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.setPixelRatio(this.isMobileDevice ? 0.75 : Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(
       container.clientWidth || window.innerWidth,
       container.clientHeight || window.innerHeight
     );
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Free Fire-style mobile performance: ZERO real-time shadow maps! (Baked AO textures + circular blob shadows)
+    this.renderer.shadowMap.enabled = false;
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
@@ -486,57 +588,39 @@ export class ShonarParaEngine {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.fog = new THREE.FogExp2(_sunsetFog.getHex(), 0.0035);
+    this.fog = new THREE.FogExp2(_sunsetFog.getHex(), 0.0058);
     this.scene.fog = this.fog;
     this.scene.background = _sunsetFog.clone();
 
-    // Procedural PBR environment reflections
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environment = this.envTex;
-    this.scene.environmentIntensity = 0.36;
-    pmrem.dispose();
-
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(56, w / h, 0.25, 650);
+    this.camera = new THREE.PerspectiveCamera(56, w / h, 0.25, 245);
 
-    // Sky dome (follows player XZ each frame so horizon never clips)
+    // Sky dome (follows player XZ & scales cleanly inside camera.far at every graphics preset)
     this.sky = createSkyDome();
     this.sky.mesh.position.copy(this.pos);
     this.scene.add(this.sky.mesh);
 
-    // 3-Point Warm-Key / Cool-Shadow Photographic Outdoor Lighting Rig
-    this.hemiLight = new THREE.HemisphereLight(_sunsetHemiSky, _sunsetHemiGround, 0.78);
+    // Baked-style Ambient Hemisphere + Key/Rim Outdoor Lighting Rig (zero shadow maps, zero PointLights!)
+    this.hemiLight = new THREE.HemisphereLight(_sunsetHemiSky, _sunsetHemiGround, 1.18);
     this.hemiLight.position.set(0, 80, 0);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(_sunsetKey, 2.55);
-    this.keyLight.position.set(-56, 26, -48);
-    this.keyLight.castShadow = !this.isSoftwareGl;
-    this.keyLight.shadow.mapSize.width = 2048;
-    this.keyLight.shadow.mapSize.height = 2048;
-    this.keyLight.shadow.radius = 2.8;
-    this.keyLight.shadow.camera.near = 6;
-    this.keyLight.shadow.camera.far = 185;
-    const d = 58;
-    this.keyLight.shadow.camera.left = -d;
-    this.keyLight.shadow.camera.right = d;
-    this.keyLight.shadow.camera.top = d;
-    this.keyLight.shadow.camera.bottom = -d;
-    this.keyLight.shadow.bias = -0.00045;
-    this.keyLight.shadow.normalBias = 0.032;
+    this.keyLight = new THREE.DirectionalLight(_sunsetKey, 1.78);
+    this.keyLight.position.set(-56, 30, -48);
+    this.keyLight.castShadow = false;
     this.scene.add(this.keyLight);
     this.scene.add(this.keyLight.target);
 
-    this.rimLight = new THREE.DirectionalLight(_sunsetRim, 0.52);
+    this.rimLight = new THREE.DirectionalLight(_sunsetRim, 0.48);
     this.rimLight.position.set(38, 22, 40);
     this.scene.add(this.rimLight);
 
-    // Build high-res procedural PBR textures & full 5-Upazila Narayanganj District
-    this.texLib = new ProceduralTextureLibrary(this.renderer.capabilities.getMaxAnisotropy());
+    // Compact procedural textures on mobile/software GL (4x lower VRAM & faster GPU uploads!)
+    const maxAniso = this.isMobileDevice ? 2 : Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+    this.texLib = new ProceduralTextureLibrary(maxAniso, this.isMobileDevice || this.isSoftwareGl);
     const shadowTex = this.texLib.createContactShadowTexture();
-    const fabricBump = this.texLib.createFabricBumpTexture();
+    const fabricBump = undefined;
     this.world = buildNarayanganjDistrict(this.scene, this.texLib, shadowTex);
     this.totalChunks = this.world.clusters.length;
 
@@ -551,27 +635,52 @@ export class ShonarParaEngine {
       distSq: 0,
     }));
 
-    // Sculpted, realistic third-person player character with woven fabric bump shading
-    this.player = createPlayerCharacter(shadowTex, fabricBump);
+    // Sculpted, realistic 7.5-head South Asian third-person player character
+    this.player = createPlayerCharacter(shadowTex, fabricBump, this.texLib);
     this.player.root.position.copy(this.pos);
     this.player.root.rotation.y = this.facingYaw;
     this.scene.add(this.player.root);
 
-    // Reusable drivable player CNG & Highway Car (hidden while on foot)
+    // Reusable drivable player Rickshaw, CNG, Sports Motorbike & Highway Car (hidden while on foot)
+    this.playerRickshaw = createRickshaw(this.texLib, shadowTex, 0, true);
+    this.playerRickshaw.group.rotation.order = 'YXZ';
+    this.playerRickshaw.group.visible = false;
+    this.scene.add(this.playerRickshaw.group);
+
     this.playerCng = createCNG(this.texLib, shadowTex, 'THA 11-2026');
     this.playerCng.group.rotation.order = 'YXZ';
     this.playerCng.group.visible = false;
     this.scene.add(this.playerCng.group);
+
+    const bikeR15 = createMotorbike(shadowTex, 0xe11d48, 'r15', true);
+    const bikeNinja = createMotorbike(shadowTex, 0x16a34a, 'ninja', true);
+    const bikeDuke = createMotorbike(shadowTex, 0xf97316, 'duke', true);
+    this.playerBikeRigs = { r15: bikeR15, ninja: bikeNinja, duke: bikeDuke };
+    for (const bk of [bikeR15, bikeNinja, bikeDuke]) {
+      bk.group.rotation.order = 'YXZ';
+      bk.group.visible = false;
+      this.scene.add(bk.group);
+    }
+    this.playerMotorbike = bikeR15;
 
     this.playerCar = createHighwayCar(shadowTex, 0xd63638);
     this.playerCar.group.rotation.order = 'YXZ';
     this.playerCar.group.visible = false;
     this.scene.add(this.playerCar.group);
 
+    this.playerSuv = createLuxurySuv(shadowTex, 0xe8ecee);
+    this.playerSuv.group.rotation.order = 'YXZ';
+    this.playerSuv.group.visible = false;
+    this.scene.add(this.playerSuv.group);
+
     // High-stakes AAA Mission Vehicles (Supercar, Armored Speedboat, Extraction Helicopter)
     this.playerSupercar = createSupercar(shadowTex, 0xd63638, 0x0f1318);
     this.playerSupercar.group.visible = false;
     this.scene.add(this.playerSupercar.group);
+
+    // Tall glowing 3D GPS Waypoint pillar
+    this.gpsBeacon = createGpsBeacon();
+    this.scene.add(this.gpsBeacon.group);
 
     // Collect primary body paint materials so Repair & Paint Garages can respray smoothly!
     const collectPaintMats = (
@@ -592,8 +701,14 @@ export class ShonarParaEngine {
       return Array.from(found);
     };
     this.paintMatsCar = collectPaintMats(this.playerCar.group, (c, m) => c.r > 0.55 && c.g < 0.35 && m.emissiveIntensity < 0.2);
+    this.paintMatsSuv = [this.playerSuv.paintMat];
     this.paintMatsSupercar = collectPaintMats(this.playerSupercar.group, (c, m) => c.r > 0.55 && c.g < 0.35 && m.emissiveIntensity < 0.2);
     this.paintMatsCng = collectPaintMats(this.playerCng.group, (c, m) => c.g > c.r + 0.12 && c.g > 0.2 && m.emissiveIntensity < 0.2);
+    this.paintMatsMotorbike = [
+      this.playerBikeRigs.r15.paintMat,
+      this.playerBikeRigs.ninja.paintMat,
+      this.playerBikeRigs.duke.paintMat,
+    ];
 
     this.playerArmoredBoat = createArmoredSpeedboat();
     this.playerArmoredBoat.group.visible = false;
@@ -679,12 +794,13 @@ export class ShonarParaEngine {
       },
     });
 
-    // Initialize Smart Non-Repetitive NPCs (incl. Judge Court lawyers, Shaheed Minar vloggers, Tong sitters) + Monsoon Rain
+    // Initialize Smart Non-Repetitive 7.5-head NPCs (with baked circular ground blob shadows!) + Monsoon Rain
     this.npcSystem = new SmartNpcAndRainSystem(
       this.scene,
       this.world.shelterAwnings,
       this.isSoftwareGl,
-      fabricBump
+      shadowTex,
+      this.texLib
     );
 
     // Initialize Multi-Tier Police / RAB-11 / BGB Chase & Court Case (মামলা) System
@@ -693,6 +809,67 @@ export class ShonarParaEngine {
       this.world.bridges,
       shadowTex
     );
+
+    // Bake entire scene to lightweight MeshLambertMaterial, strip all shadow flags & PointLights,
+    // and remap every dynamically animated material reference (windows, paint, sirens, outfits, lamps)!
+    const matMap = bakeSceneForMobile(this.scene);
+    remapMatArray(matMap, this.paintMatsCar);
+    remapMatArray(matMap, this.paintMatsSuv);
+    remapMatArray(matMap, this.paintMatsSupercar);
+    remapMatArray(matMap, this.paintMatsCng);
+    remapMatArray(matMap, this.paintMatsMotorbike);
+    this.playerSuv.paintMat = remapMat(matMap, this.playerSuv.paintMat);
+    this.playerBikeRigs.r15.paintMat = remapMat(matMap, this.playerBikeRigs.r15.paintMat);
+    this.playerBikeRigs.ninja.paintMat = remapMat(matMap, this.playerBikeRigs.ninja.paintMat);
+    this.playerBikeRigs.duke.paintMat = remapMat(matMap, this.playerBikeRigs.duke.paintMat);
+    this.playerMotorbike = this.playerBikeRigs[this.activeBikeStyle];
+    if (this.player.outfitMats) {
+      this.player.outfitMats.top = remapMat(matMap, this.player.outfitMats.top);
+      this.player.outfitMats.collar = remapMat(matMap, this.player.outfitMats.collar);
+      this.player.outfitMats.pants = remapMat(matMap, this.player.outfitMats.pants);
+      this.player.outfitMats.shoe = remapMat(matMap, this.player.outfitMats.shoe);
+    }
+    remapMatArray(matMap, this.world.refs.nightEmissiveWindows);
+    remapMatArray(matMap, this.world.refs.lampBulbMats);
+    remapMatArray(matMap, this.world.refs.shopSignMats);
+    remapMatArray(matMap, this.world.emissiveAccentMats);
+    if (this.world.refs.tongBulbMat) {
+      this.world.refs.tongBulbMat = remapMat(matMap, this.world.refs.tongBulbMat);
+    }
+    if (this.world.refs.tongSignMat) {
+      this.world.refs.tongSignMat = remapMat(matMap, this.world.refs.tongSignMat);
+    }
+    for (const bp of this.world.sirenBeacons) {
+      bp.red = remapMat(matMap, bp.red);
+      bp.blue = remapMat(matMap, bp.blue);
+    }
+    for (const gv of this.world.garageVisuals) {
+      gv.archMat = remapMat(matMap, gv.archMat);
+    }
+    for (const pm of this.world.propertyMarkers) {
+      pm.mat = remapMat(matMap, pm.mat);
+    }
+    for (const rig of [
+      this.playerCng,
+      this.playerCar,
+      this.playerSuv,
+      this.playerBikeRigs.r15,
+      this.playerBikeRigs.ninja,
+      this.playerBikeRigs.duke,
+      this.playerSupercar,
+    ]) {
+      rig.headlightMat = remapMat(matMap, rig.headlightMat);
+      rig.taillightMat = remapMat(matMap, rig.taillightMat);
+    }
+    for (const v of this.world.vehicles) {
+      if (v.headlightMat) v.headlightMat = remapMat(matMap, v.headlightMat);
+      if (v.taillightMat) v.taillightMat = remapMat(matMap, v.taillightMat);
+    }
+    for (const f of this.world.ferries) {
+      if (f.lanternMat) f.lanternMat = remapMat(matMap, f.lanternMat);
+    }
+    this.rideBoat.lanternMat = remapMat(matMap, this.rideBoat.lanternMat);
+    this.lightCandidates = [];
 
     // Local golden dust motes / nighttime fireflies centered around player
     const count = 84;
@@ -743,7 +920,47 @@ export class ShonarParaEngine {
       this.emitHudSnapshot();
     };
 
-    // Initial streaming, traffic, ferries, lighting & camera placement
+    // Default automatically to "Smooth" on mobile devices for locked 60 FPS!
+    const defaultQuality: GraphicsQuality = this.isMobileDevice
+      ? 'smooth'
+      : this.isSoftwareGl
+      ? 'standard'
+      : 'ultra';
+
+    // Hydrate saved progress from localStorage if available
+    const saved = loadSavedState(defaultQuality);
+    if (saved) {
+      this.hasSavedGame = true;
+      this.taka = saved.taka;
+      this.respect = saved.respect;
+      this.chaaPoints = saved.chaaPoints;
+      this.wave = saved.wave;
+      this.ownedProperties = saved.ownedProperties.filter((id) =>
+        PROPERTY_CATALOG.some((p) => p.id === id)
+      );
+      this.pendingIncome = saved.pendingIncome;
+      this.ownedVehicles = saved.ownedVehicles;
+      this.activeOutfitId = OUTFIT_CATALOG.some((o) => o.id === saved.activeOutfitId)
+        ? saved.activeOutfitId
+        : 'street_jacket';
+      this.sunglassesEquipped = Boolean(saved.sunglassesEquipped);
+      this.vehiclePaintByMode.car = saved.vehiclePaintHex;
+      for (const m of this.paintMatsCar) m.color.set(saved.vehiclePaintHex);
+      const colSet = new Set(saved.collectedIds);
+      for (const cp of this.world.checkpoints) {
+        if (cp.kind === 'spot' && colSet.has(cp.id)) cp.collected = true;
+      }
+      this.missions.setCompletedIds(saved.completedMissions);
+      this.wantedSystem.setActiveCases(saved.activeCases);
+      this.graphicsQuality = saved.graphicsQuality;
+    } else {
+      this.graphicsQuality = defaultQuality;
+    }
+    this.applyOutfitVisual(this.activeOutfitId);
+    this.syncPropertyMarkers();
+    this.applyGraphicsQuality(this.graphicsQuality);
+
+    // Initial streaming, traffic, ferries, lighting & camera placement (starts on live drone flyover!)
     this.updateZoneStreaming(true);
     this.updateVehicles(0.016);
     this.updateFerries(0.016);
@@ -751,9 +968,8 @@ export class ShonarParaEngine {
     this.updateManagedLights();
     this.updateKeyLightFollow();
 
-    this.computeCameraGoals(_camTarget, _camGoal);
-    this.smoothedCamLook.copy(_camTarget);
-    this.smoothedCamPos.copy(_camGoal);
+    this.smoothedCamLook.set(4, 3.2, 6);
+    this.smoothedCamPos.set(42, 26, 48);
     this.camera.position.copy(this.smoothedCamPos);
     this.camera.lookAt(this.smoothedCamLook);
 
@@ -795,9 +1011,598 @@ export class ShonarParaEngine {
 
   toggleLightingMode(): LightingMode {
     this.lightingMode = this.lightingMode === 'sunset' ? 'night' : 'sunset';
+    this.gameMinutes = this.lightingMode === 'night' ? 21 * 60 + 30 : 12 * 60;
     triggerHaptic(12);
     this.emitHudSnapshot();
     return this.lightingMode;
+  }
+
+  startFromMenu(spawnLandmarkId?: string): void {
+    this.inMainMenu = false;
+    this.clearInputs();
+    if (spawnLandmarkId) {
+      this.fastTravelTo(spawnLandmarkId);
+    } else {
+      this.computeCameraGoals(_camTarget, _camGoal);
+      this.smoothedCamLook.copy(_camTarget);
+      this.smoothedCamPos.copy(_camGoal);
+      this.updateZoneStreaming(true);
+    }
+    this.markSaveDirty();
+    this.flushSave();
+    this.emitHudSnapshot();
+  }
+
+  openMainMenu(): void {
+    this.inMainMenu = true;
+    this.signedSpeed = 0;
+    this.speed = 0;
+    this.clearInputs();
+    this.flushSave();
+    this.emitHudSnapshot();
+  }
+
+  setGraphicsQuality(q: GraphicsQuality): void {
+    this.graphicsQuality = q;
+    const preset = GRAPHICS_PRESETS[q];
+    this.applyGraphicsQuality(q);
+    this.applyLightingBlend(this.nightBlend);
+    this.updateZoneStreaming(true);
+    this.markSaveDirty();
+    this.flushSave();
+    this.emitToast(
+      `Graphics: ${preset.label}`,
+      `${preset.pixelRatio}× res · ${preset.viewDistance}m view · ${
+        preset.maxNpcs >= 90 ? 'Full NPCs' : `Max ${preset.maxNpcs} NPCs`
+      }`,
+      'sky'
+    );
+    this.emitHudSnapshot();
+  }
+
+  cycleGraphicsQuality(): GraphicsQuality {
+    const idx = GRAPHICS_ORDER.indexOf(this.graphicsQuality);
+    const next = GRAPHICS_ORDER[(idx + 1) % GRAPHICS_ORDER.length];
+    this.setGraphicsQuality(next);
+    triggerHaptic(10);
+    return next;
+  }
+
+  private applyGraphicsQuality(q: GraphicsQuality): void {
+    const preset = GRAPHICS_PRESETS[q] ?? GRAPHICS_PRESETS.smooth;
+    const dpr = window.devicePixelRatio || 1;
+    // Allow true 0.75x sub-native resolution on Smooth for zero-lag low-end smartphone FPS
+    const targetPr =
+      preset.pixelRatio < 1
+        ? preset.pixelRatio
+        : this.isSoftwareGl
+        ? 1.0
+        : Math.min(Math.max(1, dpr), preset.pixelRatio);
+
+    this.renderer.setPixelRatio(targetPr);
+    this.renderer.shadowMap.enabled = false;
+    this.keyLight.castShadow = false;
+
+    this.activeViewDist = preset.viewDistance;
+    this.maxVisibleNpcs = preset.maxNpcs;
+    this.rainFactor = preset.rainFactor;
+    this.cullScale = preset.cullScale;
+    this.fireflies.visible = preset.showFireflies;
+
+    // Fit camera far plane & scale procedural sky dome cleanly inside it so sky never clips on Smooth!
+    this.camera.far = preset.cameraFar;
+    this.camera.updateProjectionMatrix();
+    const skyScale = (preset.cameraFar * 0.84) / 540;
+    this.sky.mesh.scale.setScalar(skyScale);
+  }
+
+  resetSaveData(): void {
+    clearSavedState();
+    this.hasSavedGame = false;
+    this.taka = 2500;
+    this.respect = 0;
+    this.chaaPoints = 0;
+    this.wave = 1;
+    this.playerHealth = 100;
+    this.playerStamina = 100;
+    this.ownedProperties = [];
+    this.pendingIncome = 0;
+    this.ownedVehicles = ['rickshaw', 'cng', 'car'];
+    this.activeOutfitId = 'street_jacket';
+    this.gpsWaypoint = null;
+    this.gpsBeacon.group.visible = false;
+    for (const cp of this.world.checkpoints) {
+      if (cp.kind === 'spot') cp.collected = false;
+    }
+    this.missions.setCompletedIds([]);
+    this.wantedSystem.clearAllCases();
+    this.wantedSystem.clearPursuit();
+    this.applyOutfitVisual(this.activeOutfitId);
+    this.syncPropertyMarkers();
+    this.applyDriveModeVisibility('foot');
+    this.pos.set(12.2, 0.16, 21.6);
+    this.facingYaw = 2.38;
+    this.syncActiveAvatarTransform();
+    this.emitToast('Save Cleared', 'Starting fresh in Chashara with ৳2,500', 'amber');
+    this.emitHudSnapshot();
+  }
+
+  setGpsWaypoint(wp: GpsWaypoint | null): void {
+    this.gpsWaypoint = wp;
+    if (wp) {
+      const gy = this.sampleGroundHeight(wp.x, wp.z, 2);
+      this.gpsBeacon.group.position.set(wp.x, Math.max(0, gy), wp.z);
+      this.gpsBeacon.group.visible = true;
+      const dist = Math.round(Math.hypot(wp.x - this.pos.x, wp.z - this.pos.z));
+      this.emitToast('GPS Route Set', `${wp.label} · ${dist >= 1000 ? `${(dist / 1000).toFixed(1)} km` : `${dist} m`}`, 'sky');
+      triggerHaptic(14);
+    } else {
+      this.gpsBeacon.group.visible = false;
+    }
+    this.renderMinimap();
+    this.emitHudSnapshot();
+  }
+
+  toggleEnterExitVehicle(): void {
+    if (this.inMainMenu || this.activeRide) return;
+    if (this.missions.isActive()) {
+      this.emitToast('Mission Active', 'Vehicle locked during mission operation', 'amber');
+      return;
+    }
+    if (this.driveMode === 'foot') {
+      const next = this.ownedVehicles.includes(this.lastLandVehicle) ? this.lastLandVehicle : 'car';
+      if (next === 'armored_boat' || next === 'helicopter') {
+        this.buyOrSpawnVehicle(next);
+      } else {
+        this.setDriveMode(next);
+      }
+      return;
+    }
+
+    // Exiting Armored Boat over river -> pop safely to nearest Ghat or lastSafePos
+    if (this.driveMode === 'armored_boat') {
+      const candidates = [
+        { x: 69, z: 68 },
+        { x: 137, z: 68 },
+        { x: 66, z: 36 },
+        { x: this.lastSafePos.x, z: this.lastSafePos.z },
+      ];
+      let best = candidates[0];
+      let bestD = Infinity;
+      for (const c of candidates) {
+        const d = Math.hypot(c.x - this.pos.x, c.z - this.pos.z);
+        if (d < bestD) {
+          bestD = d;
+          best = c;
+        }
+      }
+      const gy = this.sampleGroundHeight(best.x, best.z, 1.5);
+      this.pos.set(best.x, Math.max(0.16, gy), best.z);
+      this.applyDriveModeVisibility('foot');
+      this.syncActiveAvatarTransform();
+      this.emitToast('Docked & Disembarked', 'Safely back on dry land', 'amber');
+      triggerHaptic(16);
+      this.emitHudSnapshot();
+      return;
+    }
+
+    // Exiting Helicopter -> gently land at ground underneath (or lastSafePos if over water)
+    if (this.driveMode === 'helicopter') {
+      const overWater = this.isOverRiver(this.pos.x, this.pos.z);
+      if (overWater) {
+        this.pos.copy(this.lastSafePos);
+      } else {
+        this.pos.y = this.sampleGroundHeight(this.pos.x, this.pos.z, 2);
+      }
+      this.velY = 0;
+      this.isGrounded = true;
+      this.applyDriveModeVisibility('foot');
+      this.syncActiveAvatarTransform();
+      this.emitToast('Exited Helicopter', 'Back on foot', 'amber');
+      triggerHaptic(16);
+      this.emitHudSnapshot();
+      return;
+    }
+
+    // Exiting land vehicle: step gently beside the driver door
+    this.lastLandVehicle = this.driveMode;
+    this.applyDriveModeVisibility('foot');
+    const stepX = this.pos.x - Math.cos(this.facingYaw) * 1.1;
+    const stepZ = this.pos.z + Math.sin(this.facingYaw) * 1.1;
+    this.pos.x = stepX;
+    this.pos.z = stepZ;
+    this.resolveCollisions(0.46);
+    this.pos.y = this.sampleGroundHeight(this.pos.x, this.pos.z, this.pos.y + 0.5);
+    this.syncActiveAvatarTransform();
+    this.emitToast('Exited Vehicle', 'Press F anytime to hop back in', 'amber');
+    triggerHaptic(14);
+    this.emitHudSnapshot();
+  }
+
+  private isOverRiver(x: number, z: number): boolean {
+    if (getBridgeElevation(this.world.bridges, x, z) !== null) return false;
+    const isl = this.world.islandCenter;
+    if (Math.hypot(x - isl.x, z - isl.z) <= isl.radius - 1) return false;
+    for (const r of this.world.rivers) {
+      if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) return true;
+    }
+    return false;
+  }
+
+  buyProperty(propertyId: string): { ok: boolean; message: string } {
+    const prop = PROPERTY_CATALOG.find((p) => p.id === propertyId);
+    if (!prop) return { ok: false, message: 'Property not found.' };
+    if (this.ownedProperties.includes(prop.id)) {
+      return { ok: false, message: 'You already own this safehouse.' };
+    }
+    if (this.taka < prop.price) {
+      return { ok: false, message: `Need ৳${prop.price.toLocaleString()} to acquire ${prop.name}.` };
+    }
+    this.taka -= prop.price;
+    this.respect += Math.round(prop.price / 80);
+    this.ownedProperties.push(prop.id);
+    this.syncPropertyMarkers();
+    this.audio.playBailCleared();
+    this.spawnBurst(prop.x, 1.8, prop.z, 0x3b82f6, 20);
+    this.emitToast(
+      `Property Acquired!`,
+      `${prop.name} now earns +৳${prop.incomePerMin}/min passive income`,
+      'gold'
+    );
+    triggerHaptic([24, 30, 40]);
+    this.markSaveDirty();
+    this.flushSave();
+    this.emitHudSnapshot();
+    return { ok: true, message: `Acquired ${prop.name}!` };
+  }
+
+  collectPropertyIncome(): { ok: boolean; amount: number; message: string } {
+    const amt = Math.floor(this.pendingIncome);
+    if (amt <= 0) return { ok: false, amount: 0, message: 'No passive income ready yet.' };
+    this.pendingIncome -= amt;
+    this.taka += amt;
+    this.audio.playCollect(3);
+    this.spawnBurst(this.pos.x, this.pos.y + 1.5, this.pos.z, 0x22c55e, 14);
+    this.emitToast('Empire Income Collected', `+৳${amt.toLocaleString()} deposited to your balance`, 'emerald');
+    triggerHaptic([16, 20, 28]);
+    this.markSaveDirty();
+    this.flushSave();
+    this.emitHudSnapshot();
+    return { ok: true, amount: amt, message: `Collected ৳${amt.toLocaleString()}` };
+  }
+
+  buyOrSpawnVehicle(mode: Exclude<DriveMode, 'foot'>): { ok: boolean; message: string } {
+    if (this.missions.isActive()) {
+      return { ok: false, message: 'Finish or abort active mission first.' };
+    }
+    const def = VEHICLE_SHOWROOM_CATALOG.find((v) => v.mode === mode);
+    if (!def) return { ok: false, message: 'Unknown vehicle.' };
+    const alreadyOwned = this.ownedVehicles.includes(mode);
+    if (!alreadyOwned) {
+      if (this.taka < def.price) {
+        return { ok: false, message: `Need ৳${def.price.toLocaleString()} for ${def.name}.` };
+      }
+      this.taka -= def.price;
+      this.ownedVehicles.push(mode);
+      this.respect += Math.max(10, Math.round(def.price / 200));
+      this.audio.playGarageRepair();
+      this.emitToast(`Vehicle Purchased!`, `${def.name} added to your garage`, 'gold');
+      this.markSaveDirty();
+      this.flushSave();
+    }
+
+    if (mode === 'armored_boat') {
+      this.lastSafePos.copy(this.pos);
+      this.pos.set(98, -1.15, 42);
+      this.facingYaw = Math.PI;
+      this.applyDriveModeVisibility('armored_boat');
+      this.syncActiveAvatarTransform();
+      this.updateZoneStreaming(true);
+      this.audio.playFerryHorn();
+      this.emitToast('Shitalakshya Patrol Boat', 'Launched near 5 No. Ghat · Press F to dock', 'sky');
+      this.emitHudSnapshot();
+      return { ok: true, message: 'Launched on Shitalakshya River!' };
+    }
+
+    if (mode === 'helicopter') {
+      if (!this.isOverRiver(this.pos.x, this.pos.z)) {
+        this.lastSafePos.copy(this.pos);
+      }
+      this.pos.y = Math.max(this.pos.y, this.sampleGroundHeight(this.pos.x, this.pos.z, 2)) + 2.8;
+      this.velY = 0;
+      this.applyDriveModeVisibility('helicopter');
+      this.syncActiveAvatarTransform();
+      this.emitToast('Skyline Helicopter Ready', 'Space/Shift climb · C descend · F exit', 'sky');
+      this.emitHudSnapshot();
+      return { ok: true, message: 'Helicopter hovering above you!' };
+    }
+
+    this.lastLandVehicle = mode;
+    this.setDriveMode(mode);
+    return { ok: true, message: `Spawned ${def.name}` };
+  }
+
+  buyOrEquipOutfit(outfitId: string): { ok: boolean; message: string } {
+    const outfit = OUTFIT_CATALOG.find((o) => o.id === outfitId);
+    if (!outfit) return { ok: false, message: 'Outfit not found.' };
+    if (this.activeOutfitId === outfit.id) {
+      return { ok: true, message: `Already wearing ${outfit.name}` };
+    }
+    if (outfit.price > 0 && this.taka < outfit.price) {
+      return { ok: false, message: `Need ৳${outfit.price.toLocaleString()} for ${outfit.name}.` };
+    }
+    if (outfit.price > 0) {
+      this.taka -= outfit.price;
+    }
+    this.activeOutfitId = outfit.id;
+    if (outfit.hasSunglasses !== undefined) {
+      this.sunglassesEquipped = outfit.hasSunglasses;
+    }
+    this.applyOutfitVisual(outfit.id);
+    this.audio.playSprayPaint();
+    this.spawnBurst(this.pos.x, this.pos.y + 1.2, this.pos.z, new THREE.Color(outfit.accentHex).getHex(), 14);
+    this.emitToast('Style Updated', `Now wearing ${outfit.name}`, 'amber');
+    triggerHaptic(18);
+    this.markSaveDirty();
+    this.flushSave();
+    this.emitHudSnapshot();
+    return { ok: true, message: `Equipped ${outfit.name}` };
+  }
+
+  toggleSunglasses(): { ok: boolean; equipped: boolean; message: string } {
+    this.sunglassesEquipped = !this.sunglassesEquipped;
+    this.player.sunglasses.visible = this.sunglassesEquipped;
+    this.audio.playSprayPaint();
+    this.emitToast(
+      this.sunglassesEquipped ? 'Aviator Shades On' : 'Sunglasses Removed',
+      this.sunglassesEquipped ? 'Looking sharp in the midday sun' : 'Shades stored away',
+      'amber'
+    );
+    triggerHaptic(12);
+    this.markSaveDirty();
+    this.flushSave();
+    this.emitHudSnapshot();
+    return {
+      ok: true,
+      equipped: this.sunglassesEquipped,
+      message: this.sunglassesEquipped ? 'Aviator sunglasses equipped!' : 'Sunglasses removed.',
+    };
+  }
+
+  buyOrSpawnShowroomStand(standId: string, paintHex?: string): { ok: boolean; message: string } {
+    if (this.missions.isActive()) {
+      return { ok: false, message: 'Finish or abort active mission first.' };
+    }
+    const stand = this.world.showroomStands.find((s) => s.id === standId);
+    if (!stand) return { ok: false, message: 'Showroom stand not found.' };
+
+    const alreadyOwned = this.ownedVehicles.includes(stand.mode);
+    if (!alreadyOwned) {
+      if (this.taka < stand.price) {
+        return {
+          ok: false,
+          message: `Need ৳${stand.price.toLocaleString()} to purchase ${stand.name}.`,
+        };
+      }
+      this.taka -= stand.price;
+      this.ownedVehicles.push(stand.mode);
+      this.respect += Math.max(15, Math.round(stand.price / 180));
+      this.audio.playGarageRepair();
+    } else {
+      this.audio.playSprayPaint();
+    }
+
+    const chosenHex = paintHex || stand.colorHex;
+    if (stand.mode === 'motorbike' && stand.bikeStyle) {
+      this.activeBikeStyle = stand.bikeStyle;
+      this.playerMotorbike = this.playerBikeRigs[stand.bikeStyle];
+      this.playerMotorbike.paintMat.color.set(chosenHex);
+      this.vehiclePaintByMode.motorbike = chosenHex;
+    } else if (stand.mode === 'suv') {
+      this.playerSuv.paintMat.color.set(chosenHex);
+      this.vehiclePaintByMode.suv = chosenHex;
+    } else if (stand.mode === 'supercar') {
+      for (const m of this.paintMatsSupercar) m.color.set(chosenHex);
+      this.vehiclePaintByMode.supercar = chosenHex;
+    } else if (stand.mode === 'car') {
+      for (const m of this.paintMatsCar) m.color.set(chosenHex);
+      this.vehiclePaintByMode.car = chosenHex;
+    }
+
+    if (
+      stand.mode === 'rickshaw' ||
+      stand.mode === 'cng' ||
+      stand.mode === 'motorbike' ||
+      stand.mode === 'car' ||
+      stand.mode === 'suv' ||
+      stand.mode === 'supercar'
+    ) {
+      this.vehicleHealthByMode[stand.mode] = 100;
+    }
+
+    this.activeLiftRide = null;
+    this.lastLandVehicle = stand.mode;
+    const spawnY = this.sampleGroundHeight(stand.spawnX, stand.spawnZ, 1.0);
+    this.pos.set(stand.spawnX, spawnY, stand.spawnZ);
+    this.lastSafePos.copy(this.pos);
+    this.facingYaw = stand.spawnYaw;
+    this.velY = 0;
+    this.isGrounded = true;
+    this.applyDriveModeVisibility(stand.mode);
+    this.syncActiveAvatarTransform();
+    this.camYaw = normalizeAngle(stand.spawnYaw + Math.PI);
+    this.camPitch = 0.22;
+    this.camDist = this.targetCamDist;
+    this.spawnBurst(stand.spawnX, spawnY + 1.2, stand.spawnZ, new THREE.Color(chosenHex).getHex(), 18);
+    this.emitToast(
+      alreadyOwned ? `${stand.name} Delivered` : `Purchased ${stand.name}!`,
+      alreadyOwned
+        ? `Pulled out of ${stand.showroomName} · 100% HP`
+        : `Paid ৳${stand.price.toLocaleString()} · Ready outside showroom!`,
+      alreadyOwned ? 'sky' : 'gold'
+    );
+    triggerHaptic([18, 24, 30]);
+    this.markSaveDirty();
+    this.flushSave();
+    this.emitHudSnapshot();
+    return { ok: true, message: `Delivered ${stand.name}` };
+  }
+
+  selectElevatorFloor(elevatorId: string, floorIdx: number): void {
+    const el = this.world.elevators.find((e) => e.id === elevatorId);
+    if (!el || floorIdx < 0 || floorIdx >= el.floors.length) return;
+    if (this.driveMode !== 'foot') {
+      this.applyDriveModeVisibility('foot');
+      this.syncActiveAvatarTransform();
+    }
+
+    // If player is already standing on that floor, open doors briefly with a chime
+    const playerFloorIdx = el.floors.reduce((best, fl, i) => {
+      return Math.abs(this.pos.y - fl.y) < Math.abs(this.pos.y - el.floors[best].y) ? i : best;
+    }, 0);
+
+    el.currentFloorIdx = playerFloorIdx;
+    el.cabinY = el.floors[playerFloorIdx].y;
+    el.cabinGroup.position.y = el.cabinY;
+
+    if (floorIdx === playerFloorIdx) {
+      el.targetFloorIdx = floorIdx;
+      el.state = 'opening';
+      this.audio.playRickshawBell(1);
+      this.emitToast(el.buildingName, `Already on ${el.floors[floorIdx].label}`, 'sky');
+      return;
+    }
+
+    el.doorOpenT = 1;
+    el.state = 'open';
+    el.openTimer = 0.6;
+    el.targetFloorIdx = floorIdx;
+    this.speed = 0;
+    this.signedSpeed = 0;
+    this.velY = 0;
+    this.activeLiftRide = {
+      elevator: el,
+      targetFloorIdx: floorIdx,
+      phase: 'entering',
+      timer: 0,
+    };
+    this.audio.playRickshawBell(1);
+    this.emitToast(
+      `Riding Lift · ${el.floors[floorIdx].shortCode}`,
+      `Heading to ${el.floors[floorIdx].label} (${el.buildingName})`,
+      'sky'
+    );
+    triggerHaptic(14);
+  }
+
+  orderRestaurantFood(itemId: string, venueName: string): { ok: boolean; message: string } {
+    const item = FOOD_MENU_CATALOG.find((f) => f.id === itemId);
+    if (!item) return { ok: false, message: 'Menu item not found.' };
+    if (this.taka < item.price) {
+      return {
+        ok: false,
+        message: `Need ৳${item.price.toLocaleString()} for ${item.name}.`,
+      };
+    }
+    this.taka -= item.price;
+    this.playerHealth = 100;
+    this.playerStamina = 100;
+    this.chaaBoostTimer = Math.max(this.chaaBoostTimer, item.boostSeconds);
+    this.sipAnimTimer = 1.1;
+    this.audio.playCollect(2);
+    this.spawnBurst(this.pos.x, this.pos.y + 1.5, this.pos.z, 0x34d399, 14);
+    this.emitToast(
+      `Ordered ${item.name}!`,
+      `${venueName} · Health & Stamina 100% · +${item.boostSeconds}s Boost`,
+      'emerald'
+    );
+    triggerHaptic([14, 18, 22]);
+    this.markSaveDirty();
+    this.emitHudSnapshot();
+    return {
+      ok: true,
+      message: `Enjoyed ${item.name} (-৳${item.price}) — Health & Stamina restored to 100%!`,
+    };
+  }
+
+  triggerPunchAction(): void {
+    if (this.inMainMenu) return;
+    if (this.driveMode !== 'foot') {
+      this.triggerHorn();
+      return;
+    }
+    this.punchAnimTimer = 0.36;
+    this.audio.playFootstep(true, false);
+    triggerHaptic(16);
+  }
+
+  private applyOutfitVisual(outfitId: string): void {
+    const outfit = OUTFIT_CATALOG.find((o) => o.id === outfitId) ?? OUTFIT_CATALOG[0];
+    if (!outfit || !this.player.outfitMats) return;
+    this.player.outfitMats.top.color.set(outfit.topHex);
+    this.player.outfitMats.collar.color.set(outfit.collarHex);
+    this.player.outfitMats.pants.color.set(outfit.pantsHex);
+    this.player.outfitMats.shoe.color.set(outfit.shoeHex);
+    this.player.sunglasses.visible = this.sunglassesEquipped;
+  }
+
+  private syncPropertyMarkers(): void {
+    const ownedSet = new Set(this.ownedProperties);
+    for (const pm of this.world.propertyMarkers) {
+      const isOwned = ownedSet.has(pm.propertyId);
+      const hex = isOwned ? 0x3b82f6 : 0x22c55e;
+      pm.mat.color.setHex(hex);
+      pm.mat.emissive.setHex(hex);
+      pm.ringMat.color.setHex(hex);
+    }
+  }
+
+  private getIncomePerMin(): number {
+    let total = 0;
+    for (const id of this.ownedProperties) {
+      const p = PROPERTY_CATALOG.find((item) => item.id === id);
+      if (p) total += p.incomePerMin;
+    }
+    return total;
+  }
+
+  private formatGameClock(): string {
+    const mTotal = Math.floor(this.gameMinutes) % (24 * 60);
+    const hh = String(Math.floor(mTotal / 60)).padStart(2, '0');
+    const mm = String(mTotal % 60).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }
+
+  private markSaveDirty(): void {
+    this.saveDirty = true;
+    this.hasSavedGame = true;
+  }
+
+  private flushSave(): void {
+    const collectedIds: string[] = [];
+    for (const c of this.world.checkpoints) {
+      if (c.kind === 'spot' && c.collected) collectedIds.push(c.id);
+    }
+    persistSavedState({
+      version: 1,
+      savedAt: Date.now(),
+      taka: Math.round(this.taka),
+      respect: Math.round(this.respect),
+      chaaPoints: Math.round(this.chaaPoints),
+      wave: this.wave,
+      collectedIds,
+      completedMissions: this.missions.getCompletedIds(),
+      ownedProperties: [...this.ownedProperties],
+      pendingIncome: Math.floor(this.pendingIncome),
+      ownedVehicles: [...this.ownedVehicles],
+      activeOutfitId: this.activeOutfitId,
+      sunglassesEquipped: this.sunglassesEquipped,
+      vehiclePaintHex: this.vehiclePaintByMode.car,
+      activeCases: [...this.wantedSystem.getActiveCases()],
+      graphicsQuality: this.graphicsQuality,
+    });
+    this.saveDirty = false;
+    this.hasSavedGame = true;
   }
 
   toggleAudio(): boolean {
@@ -872,8 +1677,11 @@ export class ShonarParaEngine {
     this.emitHudSnapshot();
   }
 
-  getActiveLandVehicleKey(): 'cng' | 'car' | 'supercar' {
+  getActiveLandVehicleKey(): 'rickshaw' | 'cng' | 'motorbike' | 'car' | 'suv' | 'supercar' {
+    if (this.driveMode === 'rickshaw') return 'rickshaw';
     if (this.driveMode === 'cng') return 'cng';
+    if (this.driveMode === 'motorbike') return 'motorbike';
+    if (this.driveMode === 'suv') return 'suv';
     if (this.driveMode === 'supercar') return 'supercar';
     return 'car';
   }
@@ -913,8 +1721,12 @@ export class ShonarParaEngine {
     const mats =
       key === 'supercar'
         ? this.paintMatsSupercar
+        : key === 'suv'
+        ? this.paintMatsSuv
         : key === 'cng'
         ? this.paintMatsCng
+        : key === 'motorbike'
+        ? [this.playerMotorbike.paintMat]
         : this.paintMatsCar;
     for (const m of mats) {
       m.color.setHex(sw.num);
@@ -932,6 +1744,7 @@ export class ShonarParaEngine {
       this.emitToast(`Resprayed ${sw.name}`, `Fresh metallic coat applied (-৳${cost})`, 'sky');
     }
     triggerHaptic(24);
+    this.markSaveDirty();
     this.emitHudSnapshot();
     return { ok: true, message: `Painted ${sw.name}`, clearedStars };
   }
@@ -992,12 +1805,24 @@ export class ShonarParaEngine {
   }
 
   private applyVehicleDamage(amount: number, sparkX?: number, sparkZ?: number): void {
-    if (this.driveMode !== 'car' && this.driveMode !== 'supercar' && this.driveMode !== 'cng') return;
+    if (
+      this.driveMode !== 'car' &&
+      this.driveMode !== 'suv' &&
+      this.driveMode !== 'supercar' &&
+      this.driveMode !== 'cng' &&
+      this.driveMode !== 'motorbike' &&
+      this.driveMode !== 'rickshaw'
+    ) {
+      return;
+    }
     if (amount <= 0) return;
     const key = this.driveMode;
     const prev = this.vehicleHealthByMode[key];
     const next = Math.max(0, prev - amount);
     this.vehicleHealthByMode[key] = next;
+    if (amount >= 14) {
+      this.playerHealth = Math.max(15, this.playerHealth - Math.round(amount * 0.25));
+    }
 
     this.spawnBurst(sparkX ?? this.pos.x, this.pos.y + 0.9, sparkZ ?? this.pos.z, 0xffae2b, amount >= 12 ? 9 : 5);
     this.audio.playImpactHit(amount >= 12);
@@ -1051,40 +1876,66 @@ export class ShonarParaEngine {
     this.heliRoll = 0;
 
     this.player.root.visible = mode === 'foot';
+    this.playerRickshaw.group.visible = mode === 'rickshaw';
     this.playerCng.group.visible = mode === 'cng';
+    this.playerBikeRigs.r15.group.visible = mode === 'motorbike' && this.activeBikeStyle === 'r15';
+    this.playerBikeRigs.ninja.group.visible = mode === 'motorbike' && this.activeBikeStyle === 'ninja';
+    this.playerBikeRigs.duke.group.visible = mode === 'motorbike' && this.activeBikeStyle === 'duke';
     this.playerCar.group.visible = mode === 'car';
+    this.playerSuv.group.visible = mode === 'suv';
     this.playerSupercar.group.visible = mode === 'supercar';
     this.playerArmoredBoat.group.visible = mode === 'armored_boat';
     this.playerHelicopter.group.visible = mode === 'helicopter';
 
     if (mode === 'foot') this.targetCamDist = 7.4;
+    else if (mode === 'rickshaw') this.targetCamDist = 8.8;
+    else if (mode === 'motorbike') this.targetCamDist = 8.4;
     else if (mode === 'cng') this.targetCamDist = 9.4;
     else if (mode === 'car') this.targetCamDist = 11.4;
+    else if (mode === 'suv') this.targetCamDist = 12.2;
     else if (mode === 'supercar') this.targetCamDist = 11.8;
     else if (mode === 'armored_boat') this.targetCamDist = 14.5;
     else if (mode === 'helicopter') this.targetCamDist = 19.5;
   }
 
   setDriveMode(mode: DriveMode): void {
-    if (this.activeRide) return;
+    if (this.activeRide || this.activeLiftRide) return;
     if (this.missions.isActive()) {
       this.emitToast('Mission Active', 'Vehicle locked during mission operation', 'amber');
       return;
     }
     if (this.driveMode === mode) return;
+    if (mode !== 'foot') {
+      this.lastLandVehicle = mode;
+    }
     this.applyDriveModeVisibility(mode);
 
     if (mode === 'foot') {
-      this.emitToast('On Foot', 'Explore alleys, parks & ghats', 'amber');
+      this.emitToast('On Foot', 'Explore malls, hotels, alleys & ghats', 'amber');
+    } else if (mode === 'rickshaw') {
+      this.audio.playRickshawBell(2);
+      this.emitToast('Heritage Bangla Rickshaw', 'Cruising speed ~38 km/h · Space for bell', 'amber');
+    } else if (mode === 'motorbike') {
+      this.audio.playNitroBoost();
+      const bikeName =
+        this.activeBikeStyle === 'ninja'
+          ? 'Kawasaki Ninja ZX'
+          : this.activeBikeStyle === 'duke'
+          ? 'KTM Duke 390'
+          : 'Padma R15 Sports Bike';
+      this.emitToast(bikeName, 'Top speed ~190 km/h · Razor-sharp leaning!', 'crimson');
     } else if (mode === 'cng') {
       this.audio.playCngHorn(2);
-      this.emitToast('CNG Auto-Rickshaw', 'Top speed ~65 km/h · Space for horn', 'emerald');
+      this.emitToast('CNG Auto-Rickshaw', 'Top speed ~78 km/h · Space for horn', 'emerald');
+    } else if (mode === 'suv') {
+      this.audio.playCarHorn();
+      this.emitToast('Land Cruiser Prado V8', 'Luxury 4×4 SUV · Top speed ~160 km/h', 'sky');
     } else if (mode === 'supercar') {
       this.audio.playNitroBoost();
-      this.emitToast('GT Supercar', 'Top speed ~185 km/h · Shift for Nitro!', 'crimson');
+      this.emitToast('GT Supercar', 'Top speed ~245 km/h · Shift for Nitro!', 'crimson');
     } else {
       this.audio.playCarHorn();
-      this.emitToast('Highway Car', 'Top speed ~140 km/h · Shift for turbo', 'sky');
+      this.emitToast('Highway Car', 'Top speed ~172 km/h · Shift for turbo', 'sky');
     }
 
     this.syncActiveAvatarTransform();
@@ -1097,7 +1948,10 @@ export class ShonarParaEngine {
       this.emitToast('Mission Active', 'Abort mission to swap free-roam vehicles', 'amber');
       return this.driveMode;
     }
-    const order: DriveMode[] = ['foot', 'car', 'supercar', 'cng'];
+    const unlockedLand = this.ownedVehicles.filter(
+      (m) => m !== 'armored_boat' && m !== 'helicopter'
+    );
+    const order: DriveMode[] = ['foot', ...unlockedLand];
     const idx = order.indexOf(this.driveMode);
     const next = order[(idx + 1) % order.length];
     this.setDriveMode(next);
@@ -1163,19 +2017,19 @@ export class ShonarParaEngine {
         this.pos.x - this.world.shitalakshyaGhatWest.x,
         this.pos.z - this.world.shitalakshyaGhatWest.z
       );
-      const goingEast = distW < 25;
+      const goingEast = distW < 30;
       this.startBoatRide({
         kind: 'ferry',
         label: goingEast ? 'Crossing to Bandar Ghat' : 'Crossing to Sadar Ghat',
-        startX: goingEast ? 80 : 126,
+        startX: goingEast ? 398 : 502,
         startZ: 68,
-        endX: goingEast ? 126 : 80,
+        endX: goingEast ? 502 : 398,
         endZ: 68,
-        landX: goingEast ? 137 : 69,
+        landX: goingEast ? 522 : 378,
         landZ: 68,
         landYaw: goingEast ? Math.PI / 2 : -Math.PI / 2,
         waterY: -1.15,
-        duration: 3.4,
+        duration: 4.2,
       });
       return;
     }
@@ -1185,19 +2039,19 @@ export class ShonarParaEngine {
         this.pos.x - this.world.speedboatJettyWest.x,
         this.pos.z - this.world.speedboatJettyWest.z
       );
-      const goingToIsland = distW < 20;
+      const goingToIsland = distW < 24;
       this.startBoatRide({
         kind: 'speedboat',
         label: goingToIsland ? 'Speedboat to Mayadip Island' : 'Speedboat to Sonargaon Shore',
-        startX: goingToIsland ? 286 : 313,
-        startZ: 162,
-        endX: goingToIsland ? 313 : 286,
-        endZ: 162,
-        landX: goingToIsland ? 323 : 276,
-        landZ: 162,
+        startX: goingToIsland ? 1184 : 1205,
+        startZ: MAYADIP_ISLAND.z,
+        endX: goingToIsland ? 1205 : 1184,
+        endZ: MAYADIP_ISLAND.z,
+        landX: goingToIsland ? 1218 : 1170,
+        landZ: MAYADIP_ISLAND.z,
         landYaw: goingToIsland ? Math.PI / 2 : -Math.PI / 2,
         waterY: -1.15,
-        duration: 2.5,
+        duration: 2.6,
       });
       return;
     }
@@ -1206,15 +2060,15 @@ export class ShonarParaEngine {
       this.startBoatRide({
         kind: 'cruise',
         label: 'Meghna River Ferry Cruise',
-        startX: 288,
-        startZ: -178,
-        endX: 356,
-        endZ: -178,
-        landX: 270,
-        landZ: -178,
+        startX: 1192,
+        startZ: HWY_NORTH_EW_Z,
+        endX: 1350,
+        endZ: HWY_NORTH_EW_Z,
+        landX: 1166,
+        landZ: HWY_NORTH_EW_Z,
         landYaw: -Math.PI / 2,
         waterY: -1.15,
-        duration: 4.8,
+        duration: 5.0,
       });
       return;
     }
@@ -1236,6 +2090,149 @@ export class ShonarParaEngine {
         this.speed = 0;
         this.callbacks.onOpenLegalVenue?.(venue);
       }
+      return;
+    }
+
+    if (prompt.action === 'property_desk') {
+      this.signedSpeed = 0;
+      this.speed = 0;
+      this.callbacks.onOpenEmpire?.('properties', prompt.metaId);
+      return;
+    }
+
+    if (prompt.action === 'style_shop') {
+      this.signedSpeed = 0;
+      this.speed = 0;
+      this.callbacks.onOpenEmpire?.('style');
+      return;
+    }
+
+    if (prompt.action === 'showroom_stand' && prompt.metaId) {
+      const stand = this.world.showroomStands.find((s) => s.id === prompt.metaId);
+      if (stand) {
+        this.signedSpeed = 0;
+        this.speed = 0;
+        this.callbacks.onOpenShowroomStand?.(stand);
+      }
+      return;
+    }
+
+    if (prompt.action === 'elevator_call' && prompt.metaId) {
+      const elevator = this.world.elevators.find((e) => e.id === prompt.metaId);
+      if (elevator) {
+        this.signedSpeed = 0;
+        this.speed = 0;
+        this.callbacks.onOpenElevator?.(elevator);
+      }
+      return;
+    }
+
+    if (prompt.action === 'restaurant_order' && prompt.metaId) {
+      const counter = this.world.restaurants.find((r) => r.id === prompt.metaId);
+      if (counter) {
+        this.signedSpeed = 0;
+        this.speed = 0;
+        this.callbacks.onOpenRestaurant?.(counter);
+      }
+      return;
+    }
+
+    if (prompt.action === 'loot_store' && prompt.metaId) {
+      const store = this.world.lootableStores.find((s) => s.id === prompt.metaId);
+      if (!store || store.cooldown > 0 || this.activeLoot) return;
+      if (this.driveMode !== 'foot') {
+        this.applyDriveModeVisibility('foot');
+        this.syncActiveAvatarTransform();
+      }
+      const rawLoot = store.minLoot + Math.random() * (store.maxLoot - store.minLoot);
+      const estimatedLoot = Math.max(50000, Math.min(200000, Math.round(rawLoot / 5000) * 5000));
+      this.activeLoot = {
+        store,
+        elapsed: 0,
+        duration: 6.0,
+        estimatedLoot,
+        alarmPulse: 0.95,
+        tickPulse: 0.85,
+      };
+      this.facingYaw = Math.atan2(store.counterX - this.pos.x, store.counterZ - this.pos.z);
+      store.surrenderTimer = 20;
+      store.alarmTimer = 20;
+      const heatRes = this.wantedSystem.addHeat(
+        store.wantedStars * 100,
+        this.pos.x,
+        this.pos.z,
+        store.wantedStars
+      );
+      this.wantedSystem.setRobberyCharge(store.name, this.carriedLootTaka + estimatedLoot);
+      this.npcSystem.triggerPanicNear(store.counterX, store.counterZ, 44);
+      this.audio.playStoreAlarm();
+      if (heatRes.starChanged) {
+        this.audio.playWantedStarUp(heatRes.newStars);
+      }
+      triggerHaptic([45, 30, 65]);
+      this.emitToast(
+        `ALARM TRIGGERED · ${store.wantedStars}★ WANTED!`,
+        `Bagging ৳${estimatedLoot.toLocaleString()} at ${store.name} — hold near counter (6s)!`,
+        'crimson'
+      );
+      this.emitHudSnapshot();
+      return;
+    }
+
+    if (prompt.action === 'bank_loot') {
+      if (this.carriedLootTaka <= 0) return;
+      if (this.wantedSystem.getStars() > 0) {
+        this.emitToast(
+          'Too Hot to Stash!',
+          'Escape the radar Search Zone first before banking stolen loot.',
+          'amber'
+        );
+        return;
+      }
+      const banked = this.carriedLootTaka;
+      const fromStore = this.carriedLootFrom ?? 'Swarnapatti';
+      this.taka += banked;
+      this.respect += 150;
+      this.carriedLootTaka = 0;
+      this.carriedLootFrom = null;
+      this.player.lootBag.visible = false;
+      this.wantedSystem.clearRobberyCharge();
+      this.audio.playLootBanked();
+      triggerHaptic([25, 25, 70]);
+      this.spawnBurst(this.pos.x, this.pos.y + 1.5, this.pos.z, 0xfacc15, 22);
+      if (this.gpsWaypoint && this.gpsWaypoint.label.includes('Safehouse')) {
+        this.gpsWaypoint = null;
+        this.gpsBeacon.group.visible = false;
+      }
+      this.emitToast(
+        `LOOT STASHED · +৳${banked.toLocaleString()}!`,
+        `${fromStore} haul secured at Safehouse · +150 REP`,
+        'emerald'
+      );
+      this.markSaveDirty();
+      this.renderMinimap();
+      this.emitHudSnapshot();
+      return;
+    }
+
+    if (prompt.action === 'hospital_heal') {
+      if (this.playerHealth >= 100) {
+        this.emitToast('Khanpur 300-Bed Hospital', 'Health is already at 100%', 'emerald');
+        return;
+      }
+      const fee = Math.min(this.taka, 150);
+      this.taka -= fee;
+      this.playerHealth = 100;
+      this.playerStamina = 100;
+      this.audio.playCollect(2);
+      this.spawnBurst(this.pos.x, this.pos.y + 1.4, this.pos.z, 0x22c55e, 16);
+      this.emitToast(
+        'Full Medical Recovery',
+        `Health restored to 100%${fee > 0 ? ` (-৳${fee})` : ' (Free clinic aid)'}`,
+        'emerald'
+      );
+      this.markSaveDirty();
+      this.emitHudSnapshot();
     }
   }
 
@@ -1251,7 +2248,8 @@ export class ShonarParaEngine {
       this.missions.abortMission(true);
     }
 
-    // Cancel any active boat ride cleanly
+    // Cancel any active boat or elevator ride cleanly
+    this.activeLiftRide = null;
     if (this.activeRide) {
       this.rideBoat.group.visible = false;
       this.driveMode = this.activeRide.previousDriveMode;
@@ -1262,7 +2260,8 @@ export class ShonarParaEngine {
     if (
       this.driveMode === 'armored_boat' ||
       this.driveMode === 'helicopter' ||
-      (lm.id === 'mayadip_island' && (this.driveMode === 'car' || this.driveMode === 'supercar'))
+      (lm.id === 'mayadip_island' &&
+        (this.driveMode === 'car' || this.driveMode === 'suv' || this.driveMode === 'supercar'))
     ) {
       this.applyDriveModeVisibility('foot');
     } else {
@@ -1319,8 +2318,14 @@ export class ShonarParaEngine {
     this.velY = 0;
 
     // Show shuttle boat with player standing proudly aboard
+    this.playerRickshaw.group.visible = false;
     this.playerCng.group.visible = false;
+    this.playerBikeRigs.r15.group.visible = false;
+    this.playerBikeRigs.ninja.group.visible = false;
+    this.playerBikeRigs.duke.group.visible = false;
     this.playerCar.group.visible = false;
+    this.playerSuv.group.visible = false;
+    this.playerSupercar.group.visible = false;
     this.player.root.visible = true;
     this.rideBoat.group.visible = true;
 
@@ -1436,14 +2441,15 @@ export class ShonarParaEngine {
 
       // Restore vehicle if crossing Shitalakshya or finishing cruise; keep foot on Mayadip island if car
       let restoreMode = ride.previousDriveMode;
-      if (ride.kind === 'speedboat' && ride.landX > 300 && restoreMode === 'car') {
+      if (
+        ride.kind === 'speedboat' &&
+        ride.landX > 300 &&
+        (restoreMode === 'car' || restoreMode === 'suv' || restoreMode === 'supercar')
+      ) {
         restoreMode = 'foot';
         this.targetCamDist = 7.4;
       }
-      this.driveMode = restoreMode;
-      this.player.root.visible = restoreMode === 'foot';
-      this.playerCng.group.visible = restoreMode === 'cng';
-      this.playerCar.group.visible = restoreMode === 'car';
+      this.applyDriveModeVisibility(restoreMode);
 
       const gy = this.sampleGroundHeight(ride.landX, ride.landZ, 1.0);
       this.pos.set(ride.landX, gy, ride.landZ);
@@ -1533,6 +2539,8 @@ export class ShonarParaEngine {
       this.triggerJump();
     } else if (e.code === 'KeyE' || e.code === 'Enter') {
       this.triggerInteract();
+    } else if (e.code === 'KeyF') {
+      this.toggleEnterExitVehicle();
     } else if (e.code === 'KeyV') {
       this.cycleDriveMode();
     } else if (e.code === 'KeyN') {
@@ -1541,7 +2549,7 @@ export class ShonarParaEngine {
       this.toggleWeather();
     } else if (e.code === 'KeyK') {
       this.escalateWantedStar();
-    } else if (e.code === 'KeyM') {
+    } else if (e.code === 'KeyU') {
       this.toggleAudio();
     }
   }
@@ -1659,8 +2667,32 @@ export class ShonarParaEngine {
     // Update live river ferries first so player standing on deck carries smoothly
     this.updateFerries(dt);
 
-    // Pause player movement during sweeping cinematic mission intro
-    if (!this.missions.isInIntro()) {
+    // Advance in-game digital clock gently (1 game min every 2.2 real sec)
+    this.gameMinutes = (this.gameMinutes + dt * 0.45) % (24 * 60);
+
+    // Passive income accrual from owned Narayanganj properties
+    if (!this.inMainMenu && this.ownedProperties.length > 0) {
+      const perMin = this.getIncomePerMin();
+      this.incomeTickAccum += dt * (perMin / 60);
+      if (this.incomeTickAccum >= 1) {
+        const whole = Math.floor(this.incomeTickAccum);
+        this.incomeTickAccum -= whole;
+        this.pendingIncome = Math.min(999999, this.pendingIncome + whole);
+        this.saveDirty = true;
+      }
+    }
+
+    // Periodic debounced autosave
+    if (!this.inMainMenu) {
+      this.saveTimer += dt;
+      if (this.saveTimer >= 12 && this.saveDirty) {
+        this.saveTimer = 0;
+        this.flushSave();
+      }
+    }
+
+    // Pause player movement during live drone flyover Main Menu or cinematic mission intro
+    if (!this.inMainMenu && !this.missions.isInIntro()) {
       if (this.activeRide) {
         this.updateActiveBoatRide(dt);
       } else if (this.driveMode === 'foot') {
@@ -1683,6 +2715,14 @@ export class ShonarParaEngine {
     // Update district traffic (rickshaws, CNGs, highway cars climbing bridges)
     this.updateVehicles(dt);
 
+    // Animate mall escalators, hotel sliding-door elevators & showroom turntables
+    updateEnterableInteriors(
+      this.world.escalators,
+      this.world.elevators,
+      this.world.showroomStands,
+      dt
+    );
+
     // Distance-based chunk culling every ~0.12s
     this.streamTimer -= dt;
     if (this.streamTimer <= 0) {
@@ -1695,7 +2735,7 @@ export class ShonarParaEngine {
     if (nextUpazila !== this.currentUpazila) {
       this.currentUpazila = nextUpazila;
       const meta = UPAZILA_LIST.find((u) => u.id === nextUpazila);
-      if (meta && !this.activeRide) {
+      if (meta && !this.activeRide && !this.inMainMenu) {
         this.emitToast(`Entering ${meta.name}`, `${meta.bn} · ${meta.tagline}`, 'sky');
       }
     }
@@ -1705,8 +2745,17 @@ export class ShonarParaEngine {
 
     // Smart Non-Repetitive NPCs (dodge fast vehicles, take awning shelter in rain, Shaheed Minar vloggers, Judge Court lawyers)
     const isDrivingLand =
+      !this.inMainMenu &&
       !this.activeRide &&
-      (this.driveMode === 'car' || this.driveMode === 'supercar' || this.driveMode === 'cng');
+      (this.driveMode === 'car' ||
+        this.driveMode === 'suv' ||
+        this.driveMode === 'supercar' ||
+        this.driveMode === 'cng' ||
+        this.driveMode === 'motorbike' ||
+        this.driveMode === 'rickshaw');
+    const npcViewDist = this.isMobileDevice
+      ? Math.min(this.activeViewDist, 110)
+      : Math.min(this.activeViewDist, 180);
     const npcRes = this.npcSystem.update(
       dt,
       this.pos.x,
@@ -1715,7 +2764,10 @@ export class ShonarParaEngine {
       this.facingYaw,
       this.speed,
       isDrivingLand,
-      this.weather === 'rain'
+      this.weather === 'rain',
+      npcViewDist,
+      this.maxVisibleNpcs,
+      this.rainFactor
     );
     const prevRain = this.rainBlend;
     this.rainBlend = npcRes.rainBlend;
@@ -1735,9 +2787,9 @@ export class ShonarParaEngine {
 
     // Security compound reckless entry check (Jalkuri BGB, RAB-11, Fatullah Thana)
     if (isDrivingLand && this.speed > 17 && !this.missions.isActive() && this.securityWarnCooldown <= 0) {
-      const inBgb = Math.hypot(this.pos.x - 40, this.pos.z + 114) < 19;
-      const inRab = Math.hypot(this.pos.x + 36, this.pos.z - 186) < 19;
-      const inThana = Math.hypot(this.pos.x - 30, this.pos.z - 126) < 17;
+      const inBgb = Math.hypot(this.pos.x - 42, this.pos.z + 454) < 22;
+      const inRab = Math.hypot(this.pos.x - 252, this.pos.z + 414) < 22;
+      const inThana = Math.hypot(this.pos.x + 241, this.pos.z + 22) < 19;
       if (inBgb || inRab || inThana) {
         this.securityWarnCooldown = 6.0;
         const minStar = inBgb ? 5 : inRab ? 3 : 1;
@@ -1772,14 +2824,36 @@ export class ShonarParaEngine {
     }
     if (chaseRes.clearedWanted) {
       this.respect += 35;
-      this.emitToast('Wanted Cleared!', 'You evaded the Search Zone · +35 REP', 'emerald');
+      if (this.carriedLootTaka > 0) {
+        const sh = this.getNearestSafehouse();
+        this.emitToast(
+          'Search Zone Escaped!',
+          `Head to ${sh.label} to bank ৳${this.carriedLootTaka.toLocaleString()} loot!`,
+          'emerald'
+        );
+      } else {
+        this.emitToast('Wanted Cleared!', 'You evaded the Search Zone · +35 REP', 'emerald');
+      }
     }
     if (chaseRes.wasBusted) {
       this.audio.playBustedGavel();
       triggerHaptic([60, 40, 90]);
+      const hadLoot = this.carriedLootTaka > 0 || this.activeLoot !== null;
+      const lostAmount = this.carriedLootTaka;
+      this.activeLoot = null;
+      this.carriedLootTaka = 0;
+      this.carriedLootFrom = null;
+      this.player.lootBag.visible = false;
+      if (hadLoot && lostAmount > 0) {
+        this.emitToast(
+          'LOOT CONFISCATED!',
+          `৳${lostAmount.toLocaleString()} seized · Swarnapatti Robbery Case filed!`,
+          'crimson'
+        );
+      }
       // Release outside Judge Court (3-5★) or Fatullah Model Thana (1-2★)
-      const destX = chaseRes.wasBusted.stars >= 3 ? -82 : 14;
-      const destZ = chaseRes.wasBusted.stars >= 3 ? -69 : 126;
+      const destX = chaseRes.wasBusted.stars >= 3 ? -122 : -261;
+      const destZ = chaseRes.wasBusted.stars >= 3 ? -249 : -22;
       const destYaw = chaseRes.wasBusted.stars >= 3 ? Math.PI : Math.PI / 2;
       this.applyDriveModeVisibility('foot');
       this.pos.set(destX, 0.04, destZ);
@@ -1788,6 +2862,9 @@ export class ShonarParaEngine {
       this.updateZoneStreaming(true);
       this.emitHudSnapshot();
     }
+
+    // Active 6-second Swarnapatti / Kalir Bazar store looting progress
+    this.updateStoreLooting(dt);
 
     // Ambient world animations (water scroll, flags, boats, tea steam, palms, checkpoints)
     this.updateWorldAnimations(dt);
@@ -1808,8 +2885,9 @@ export class ShonarParaEngine {
     // Update camera smoothly
     this.updateCamera(dt);
 
-    // Procedural Web Audio update (incl. monsoon rain & Police/RAB/BGB proximity siren!)
+    // Procedural Web Audio update (incl. monsoon rain, Police/RAB/BGB proximity siren & street crowd murmur!)
     const distToTong = this.pos.distanceTo(this.world.tongPosition);
+    const crowdDensity = this.computeCrowdDensity();
     this.audio.updateAmbient(
       dt,
       this.nightBlend,
@@ -1819,7 +2897,8 @@ export class ShonarParaEngine {
       this.activeRide?.kind === 'speedboat',
       this.rainBlend,
       this.wantedSystem.getStars(),
-      this.nearestCopDist
+      this.nearestCopDist,
+      crowdDensity
     );
 
     // Radar mini-map redraw (~20 FPS is crisp and cheap)
@@ -1843,18 +2922,39 @@ export class ShonarParaEngine {
 
   private updateZoneStreaming(force: boolean): void {
     let active = 0;
-    const px = this.pos.x;
-    const pz = this.pos.z;
-    const radiusScale = this.isSoftwareGl ? 0.85 : 1.0;
+    const cx = this.camera.position.x;
+    const cz = this.camera.position.z;
+    const px = this.inMainMenu ? 8 : cx;
+    const pz = this.inMainMenu ? 4 : cz;
+
+    // Refresh zero-GC camera frustum for smart frustum + distance culling
+    this.camera.updateMatrixWorld();
+    _projScreenMatrix.multiplyMatrices(
+      this.camera.projectionMatrix,
+      this.camera.matrixWorldInverse
+    );
+    _frustum.setFromProjectionMatrix(_projScreenMatrix);
+
+    // Hard preset view distance + generous landmark footprint margin so large landmarks don't pop early
+    const viewMacroCap = this.activeViewDist + 38;
+    const viewDetailCap = Math.min(this.activeViewDist, this.isMobileDevice ? 110 : 180) + 12;
 
     for (let i = 0; i < this.world.clusters.length; i++) {
       const c = this.world.clusters[i];
       const dx = c.centerX - px;
       const dz = c.centerZ - pz;
       const distSq = dx * dx + dz * dz;
-      const macroR = c.macroRadius * radiusScale;
-      const detailR = c.detailRadius * radiusScale;
-      const showMacro = Boolean(c.alwaysVisible) || distSq <= macroR * macroR;
+      const macroR = Math.min(c.macroRadius * this.cullScale, viewMacroCap);
+      const detailR = Math.min(c.detailRadius * this.cullScale, viewDetailCap);
+
+      let showMacro = Boolean(c.alwaysVisible) || distSq <= macroR * macroR;
+      if (showMacro && !c.alwaysVisible && distSq > 48 * 48) {
+        _cullSphere.center.set(c.centerX, 6, c.centerZ);
+        _cullSphere.radius = 44;
+        if (!_frustum.intersectsSphere(_cullSphere)) {
+          showMacro = false;
+        }
+      }
       const showDetail = showMacro && distSq <= detailR * detailR;
 
       if (force || c.macroGroup.visible !== showMacro) {
@@ -1869,40 +2969,17 @@ export class ShonarParaEngine {
   }
 
   private updateManagedLights(): void {
-    const list = this.lightCandidates;
-    if (list.length === 0) return;
-
-    const px = this.pos.x;
-    const pz = this.pos.z;
-    for (let i = 0; i < list.length; i++) {
-      const e = list[i].entry;
-      const dx = e.worldX - px;
-      const dz = e.worldZ - pz;
-      list[i].distSq = dx * dx + dz * dz;
-    }
-
-    // Partial selection / quick sort (small array <= ~24 lights)
-    list.sort((a, b) => a.distSq - b.distSq);
-
-    const maxActive = this.isSoftwareGl ? 3 : 5;
-    const n = this.nightBlend;
-    for (let i = 0; i < list.length; i++) {
-      const e = list[i].entry;
-      if (i < maxActive && list[i].distSq < 95 * 95) {
-        e.light.intensity = THREE.MathUtils.lerp(e.dayIntensity, e.nightIntensity, n);
-      } else {
-        e.light.intensity = 0;
-      }
-    }
+    // Zero dynamic PointLights in Free Fire baked-lighting pipeline (fast no-op!)
+    if (this.lightCandidates.length === 0) return;
   }
 
   private updateKeyLightFollow(): void {
     const px = this.pos.x;
     const pz = this.pos.z;
-    // Offset follows low-angle golden-hour sun / crisp moonlight direction cleanly
-    const offX = THREE.MathUtils.lerp(-56, 34, this.nightBlend);
-    const offY = THREE.MathUtils.lerp(26, 48, this.nightBlend);
-    const offZ = THREE.MathUtils.lerp(-48, -42, this.nightBlend);
+    // High bright midday afternoon sun (-28, 72, -32) smoothly blending to crisp moonlight at night
+    const offX = THREE.MathUtils.lerp(-28, 34, this.nightBlend);
+    const offY = THREE.MathUtils.lerp(72, 48, this.nightBlend);
+    const offZ = THREE.MathUtils.lerp(-32, -42, this.nightBlend);
     this.keyLight.position.set(px + offX, offY, pz + offZ);
     this.keyLight.target.position.set(px, 0, pz);
     this.keyLight.target.updateMatrixWorld();
@@ -1936,6 +3013,73 @@ export class ShonarParaEngine {
         };
       }
     }
+    // 10. Working Multi-Story Hotel & Rooftop Elevators / Lifts
+    if (!this.activeLiftRide) {
+      for (const el of this.world.elevators) {
+        for (const fl of el.floors) {
+          if (
+            Math.abs(this.pos.y - fl.y) <= 1.85 &&
+            Math.hypot(this.pos.x - el.exitX, this.pos.z - el.exitZ) <= 2.9
+          ) {
+            return {
+              action: 'elevator_call',
+              metaId: el.id,
+              label: `Press E · Use Lift · ${el.buildingName} (${fl.shortCode})`,
+              shortLabel: 'LIFT',
+            };
+          }
+        }
+      }
+    }
+
+    // 11. Glass Luxury Car & Superbike Showroom Rotating Turntable Stands
+    for (const s of this.world.showroomStands) {
+      if (
+        Math.abs(this.pos.y - s.y) <= 1.85 &&
+        Math.hypot(this.pos.x - s.x, this.pos.z - s.z) <= 3.1
+      ) {
+        const owned = this.ownedVehicles.includes(s.mode);
+        return {
+          action: 'showroom_stand',
+          metaId: s.id,
+          label: owned
+            ? `Press E · Spawn ${s.name} (Free)`
+            : `Press E · Inspect / Buy ${s.name} · ৳${s.price.toLocaleString()}`,
+          shortLabel: owned ? 'DRIVE' : 'VIEW',
+        };
+      }
+    }
+
+    // 12. Hotel Dining Hall & Rooftop Cafe Food Counters (100% Heal & Stamina)
+    for (const r of this.world.restaurants) {
+      if (
+        Math.abs(this.pos.y - r.y) <= 1.85 &&
+        Math.hypot(this.pos.x - r.x, this.pos.z - r.z) <= 3.0
+      ) {
+        return {
+          action: 'restaurant_order',
+          metaId: r.id,
+          label: `Press E · Order Food · ${r.venueName} (Heal 100%)`,
+          shortLabel: 'MENU',
+        };
+      }
+    }
+
+    // 13. Enterable Shopping Mall Clothing & Sunglasses Boutiques (Almas Point & Shimanto Tower)
+    for (const b of this.world.boutiques) {
+      if (
+        Math.abs(this.pos.y - b.y) <= 1.85 &&
+        Math.hypot(this.pos.x - b.x, this.pos.z - b.z) <= 3.1
+      ) {
+        return {
+          action: 'style_shop',
+          metaId: b.id,
+          label: `Press E · ${b.shopName} · Outfits & Shades`,
+          shortLabel: 'SHOP',
+        };
+      }
+    }
+
     return null;
   }
 
@@ -1985,18 +3129,57 @@ export class ShonarParaEngine {
       return islDist < isl.radius - 6 ? 0.34 : 0.17;
     }
 
-    // 4. Walkable footpaths / parks / steps / plazas
+    // 4. Walkable footpaths / parks / steps / plazas / multi-story interior floor slabs
     let h = 0.02;
     let grass = false;
     for (let i = 0; i < this.world.walkables.length; i++) {
       const s = this.world.walkables[i];
       if (x >= s.minX && x <= s.maxX && z >= s.minZ && z <= s.maxZ) {
-        if (s.height <= currentY + 0.9 && s.height > h) {
+        if (s.height <= currentY + 1.05 && s.height > h) {
           h = s.height;
           grass = s.material === 'grass';
         }
       }
     }
+
+    // 5. Walkable 3D staircases & sloped ramps inside malls & multi-story hotels
+    for (let i = 0; i < this.world.ramps.length; i++) {
+      const r = this.world.ramps[i];
+      if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) {
+        const span = r.axis === 'z' ? r.maxZ - r.minZ : r.maxX - r.minX;
+        if (span <= 0.01) continue;
+        const t = THREE.MathUtils.clamp(
+          r.axis === 'z' ? (z - r.minZ) / span : (x - r.minX) / span,
+          0,
+          1
+        );
+        const y = THREE.MathUtils.lerp(r.yStart, r.yEnd, t);
+        if (y <= currentY + 1.15 && y > h) {
+          h = y;
+          grass = false;
+        }
+      }
+    }
+
+    // 6. Animated 3D mall escalators
+    for (let i = 0; i < this.world.escalators.length; i++) {
+      const esc = this.world.escalators[i];
+      if (x >= esc.minX && x <= esc.maxX && z >= esc.minZ && z <= esc.maxZ) {
+        const span = esc.axis === 'z' ? esc.maxZ - esc.minZ : esc.maxX - esc.minX;
+        if (span <= 0.01) continue;
+        const t = THREE.MathUtils.clamp(
+          esc.axis === 'z' ? (z - esc.minZ) / span : (x - esc.minX) / span,
+          0,
+          1
+        );
+        const y = THREE.MathUtils.lerp(esc.yStart, esc.yEnd, t);
+        if (y <= currentY + 1.15 && y > h) {
+          h = y;
+          grass = false;
+        }
+      }
+    }
+
     this.onGrass = grass;
     return h;
   }
@@ -2022,7 +3205,7 @@ export class ShonarParaEngine {
     const py = this.pos.y;
     for (let i = 0; i < this.world.colliders.length; i++) {
       const c = this.world.colliders[i];
-      if (py >= c.maxY - 0.08) continue;
+      if (py >= c.maxY - 0.08 || py + 1.55 <= (c.minY ?? -10)) continue;
       // Fast reject
       if (px + radius < c.minX || px - radius > c.maxX || pz + radius < c.minZ || pz - radius > c.maxZ) {
         continue;
@@ -2114,12 +3297,14 @@ export class ShonarParaEngine {
     let rx = this.lastSafePos.x;
     let rz = this.lastSafePos.z;
     if (this.isInDeepWater(rx, rz)) {
-      if (this.pos.x < 103) rx = 74;
-      else if (this.pos.x < 200) rx = 132;
-      else if (this.pos.x < 306) rx = 280;
+      if (this.pos.x < SHITALAKSHYA_CENTER_X) rx = SHITALAKSHYA_MIN_X - 8;
+      else if (this.pos.x < 640) rx = SHITALAKSHYA_MAX_X + 8;
+      else if (this.pos.x < BRAHMAPUTRA_CENTER_X) rx = BRAHMAPUTRA_MIN_X - 8;
+      else if (this.pos.x < 990) rx = BRAHMAPUTRA_MAX_X + 8;
+      else if (this.pos.x < 1208) rx = 1172;
       else {
-        rx = 324;
-        rz = 162;
+        rx = MAYADIP_ISLAND.x - 15;
+        rz = MAYADIP_ISLAND.z;
       }
     }
 
@@ -2157,6 +3342,72 @@ export class ShonarParaEngine {
   }
 
   private updatePlayerOnFoot(dt: number): void {
+    // Handle active animated sliding-door elevator ride smoothly across floors
+    if (this.activeLiftRide) {
+      const ride = this.activeLiftRide;
+      const el = ride.elevator;
+      ride.timer += dt;
+      this.isGrounded = true;
+      this.velY = 0;
+
+      if (ride.phase === 'entering') {
+        const dx = el.x - this.pos.x;
+        const dz = el.z - this.pos.z;
+        const d = Math.hypot(dx, dz);
+        this.pos.x = THREE.MathUtils.lerp(this.pos.x, el.x, Math.min(1, dt * 8));
+        this.pos.z = THREE.MathUtils.lerp(this.pos.z, el.z, Math.min(1, dt * 8));
+        this.pos.y = el.cabinY + 0.04;
+        this.speed = d > 0.1 ? 3.2 : 0;
+        if (d > 0.05) {
+          this.facingYaw = lerpAngle(this.facingYaw, Math.atan2(dx, dz), dt * 12);
+        }
+        if (d < 0.16 || ride.timer > 0.55) {
+          this.pos.set(el.x, el.cabinY + 0.04, el.z);
+          this.speed = 0;
+          ride.phase = 'riding';
+          ride.timer = 0;
+          el.targetFloorIdx = ride.targetFloorIdx;
+          el.openTimer = 0;
+          el.state = el.doorOpenT > 0.04 ? 'closing' : 'moving';
+        }
+      } else if (ride.phase === 'riding') {
+        this.pos.set(el.x, el.cabinY + 0.04, el.z);
+        this.facingYaw = lerpAngle(this.facingYaw, el.exitYaw, dt * 7);
+        this.speed = 0;
+        if (
+          el.currentFloorIdx === ride.targetFloorIdx &&
+          (el.state === 'open' || (el.state === 'opening' && el.doorOpenT >= 0.7))
+        ) {
+          ride.phase = 'exiting';
+          ride.timer = 0;
+          this.audio.playRickshawBell(1);
+        }
+      } else {
+        const destY = el.floors[ride.targetFloorIdx].y;
+        const dx = el.exitX - this.pos.x;
+        const dz = el.exitZ - this.pos.z;
+        const d = Math.hypot(dx, dz);
+        this.pos.x = THREE.MathUtils.lerp(this.pos.x, el.exitX, Math.min(1, dt * 8.5));
+        this.pos.z = THREE.MathUtils.lerp(this.pos.z, el.exitZ, Math.min(1, dt * 8.5));
+        this.pos.y = destY;
+        this.facingYaw = lerpAngle(this.facingYaw, el.exitYaw, dt * 12);
+        this.speed = d > 0.1 ? 3.4 : 0;
+        if (d < 0.15 || ride.timer > 0.65) {
+          this.pos.set(el.exitX, destY, el.exitZ);
+          this.speed = 0;
+          this.activeLiftRide = null;
+          this.emitToast(
+            `${el.floors[ride.targetFloorIdx].label}`,
+            `${el.buildingName} · ${el.floors[ride.targetFloorIdx].bn}`,
+            'emerald'
+          );
+        }
+      }
+
+      this.animatePlayerRig(dt, false);
+      return;
+    }
+
     // Carry player if riding a live river ferry deck
     const deck = this.getActiveFerryDeckAt(this.pos.x, this.pos.z);
     if (deck) {
@@ -2164,10 +3415,48 @@ export class ShonarParaEngine {
       this.pos.z += deck.dz;
     }
 
+    // Physically carry player up or down when standing on an animated 3D mall escalator
+    let onEscalator = false;
+    if (this.isGrounded) {
+      for (let i = 0; i < this.world.escalators.length; i++) {
+        const esc = this.world.escalators[i];
+        if (
+          this.pos.x >= esc.minX &&
+          this.pos.x <= esc.maxX &&
+          this.pos.z >= esc.minZ &&
+          this.pos.z <= esc.maxZ
+        ) {
+          const span = esc.axis === 'z' ? esc.maxZ - esc.minZ : esc.maxX - esc.minX;
+          if (span <= 0.01) continue;
+          const t = THREE.MathUtils.clamp(
+            esc.axis === 'z' ? (this.pos.z - esc.minZ) / span : (this.pos.x - esc.minX) / span,
+            0,
+            1
+          );
+          const slopeY = THREE.MathUtils.lerp(esc.yStart, esc.yEnd, t);
+          if (Math.abs(this.pos.y - slopeY) <= 0.95) {
+            onEscalator = true;
+            if (esc.axis === 'z') {
+              this.pos.z += esc.dir * esc.speed * dt;
+            } else {
+              this.pos.x += esc.dir * esc.speed * dt;
+            }
+            break;
+          }
+        }
+      }
+    }
+
     const { inputX, inputY, boost } = this.readMoveInput();
     const inputMag = Math.hypot(inputX, inputY);
+    const wantsSprint = boost && inputMag > 0.1 && this.playerStamina > 2;
+    if (wantsSprint) {
+      this.playerStamina = Math.max(0, this.playerStamina - dt * (this.chaaBoostTimer > 0 ? 7 : 14));
+    } else {
+      this.playerStamina = Math.min(100, this.playerStamina + dt * (inputMag < 0.05 ? 20 : 11));
+    }
     const chaaMult = this.chaaBoostTimer > 0 ? 1.24 : 1.0;
-    const maxSpeed = (boost ? 10.4 : 5.8) * chaaMult;
+    const maxSpeed = (wantsSprint ? 10.4 : 5.8) * chaaMult;
 
     // Camera-relative horizontal forward/right
     _camForward.set(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw)).normalize();
@@ -2216,7 +3505,7 @@ export class ShonarParaEngine {
     this.pos.y += this.velY * dt;
     const groundY = this.sampleGroundHeight(this.pos.x, this.pos.z, this.pos.y);
 
-    if (this.pos.y <= groundY) {
+    if (this.pos.y <= groundY || (onEscalator && this.velY <= 0.2 && this.pos.y <= groundY + 0.45)) {
       if (!this.isGrounded && this.velY < -3.5) {
         this.squashY = 0.84;
         this.audio.playLand();
@@ -2296,14 +3585,35 @@ export class ShonarParaEngine {
       this.player.body.rotation.x = THREE.MathUtils.lerp(this.player.body.rotation.x, 0, dt * 8);
     }
 
-    // Chaa sipping gesture with visible warm cup
-    if (this.sipAnimTimer > 0) {
+    // Show visible gold/cash duffel bag on back whenever carrying stolen loot on foot
+    this.player.lootBag.visible = this.carriedLootTaka > 0 && this.driveMode === 'foot';
+
+    // Rapid dual-hand scooping animation while bagging gold/cash at a Swarnapatti counter
+    if (this.activeLoot) {
+      const scoop = Math.sin(this.elapsed * 13);
+      this.player.teaCup.visible = false;
+      this.player.leftArm.rotation.x = -0.95 + scoop * 0.34;
+      this.player.rightArm.rotation.x = -0.95 - scoop * 0.34;
+      this.player.leftForearm.rotation.x = -0.78 - scoop * 0.2;
+      this.player.rightForearm.rotation.x = -0.78 + scoop * 0.2;
+      this.player.body.rotation.x = 0.14;
+    } else if (this.sipAnimTimer > 0) {
+      // Chaa sipping gesture with visible warm cup
       this.sipAnimTimer = Math.max(0, this.sipAnimTimer - dt);
       this.player.teaCup.visible = true;
       this.player.rightArm.rotation.x = -1.15 + Math.sin(this.elapsed * 8) * 0.1;
       this.player.rightForearm.rotation.x = -0.85;
+    } else if (this.punchAnimTimer > 0) {
+      this.punchAnimTimer = Math.max(0, this.punchAnimTimer - dt);
+      const t = 1 - this.punchAnimTimer / 0.36;
+      const swing = Math.sin(t * Math.PI);
+      this.player.teaCup.visible = false;
+      this.player.rightArm.rotation.x = -1.45 * swing;
+      this.player.rightForearm.rotation.x = -0.25 * swing;
+      this.player.body.rotation.y = -0.35 * swing;
     } else {
       this.player.teaCup.visible = false;
+      this.player.body.rotation.y = THREE.MathUtils.lerp(this.player.body.rotation.y, 0, dt * 12);
     }
 
     // Grounded contact shadow scale based on height above surface
@@ -2327,7 +3637,10 @@ export class ShonarParaEngine {
 
     const { inputX, inputY, boost } = this.readMoveInput();
     const isSuper = this.driveMode === 'supercar';
-    const isCar = this.driveMode === 'car' || isSuper;
+    const isSuv = this.driveMode === 'suv';
+    const isBike = this.driveMode === 'motorbike';
+    const isRickshaw = this.driveMode === 'rickshaw';
+    const isCar = this.driveMode === 'car' || isSuv || isSuper;
     const chaaMult = this.chaaBoostTimer > 0 ? 1.12 : 1.0;
 
     // Nitro boost consumption & gentle recharge for GT Supercar
@@ -2343,29 +3656,60 @@ export class ShonarParaEngine {
     }
 
     // Subtle limp-mode speed reduction when vehicle health drops below 20%
-    const vKey = this.driveMode === 'cng' ? 'cng' : isSuper ? 'supercar' : 'car';
+    const vKey = this.getActiveLandVehicleKey();
     const vHp = this.vehicleHealthByMode[vKey];
     const dmgMult = vHp < 20 ? 0.76 : vHp < 50 ? 0.92 : 1.0;
 
-    // Top speeds: CNG ~65 km/h, Car ~140 km/h, GT Supercar ~155 km/h (190 km/h w/ Nitro!)
+    // Top speeds tuned for massive 5 km² highway road trips:
+    // Rickshaw ~40, CNG ~78, SUV ~160, Car ~172, Bike ~190, GT Supercar ~245 km/h w/ Nitro!
     const maxFwd =
       (isSuper
         ? nitroActive
+          ? 68.0
+          : 54.0
+        : isBike
+        ? boost
           ? 52.8
-          : 42.2
+          : 41.0
+        : isSuv
+        ? boost
+          ? 44.5
+          : 35.5
         : this.driveMode === 'car'
         ? boost
-          ? 38.9
-          : 31.8
+          ? 47.8
+          : 38.2
+        : isRickshaw
+        ? boost
+          ? 12.0
+          : 9.2
         : boost
-        ? 21.0
-        : 18.0) *
+        ? 23.0
+        : 19.6) *
       chaaMult *
       dmgMult;
-    const maxRev = isSuper ? -14.0 : isCar ? -11.0 : -7.5;
-    const accelRate = isSuper ? (nitroActive ? 38 : 26) : isCar ? (boost ? 24 : 17.5) : 14.5;
-    const brakeRate = isSuper ? 40 : isCar ? 30 : 22;
-    const dragRate = isSuper ? 7.2 : isCar ? 6.5 : 8.2;
+    const maxRev = isSuper ? -15.5 : isCar ? -12.0 : isBike ? -7.0 : isRickshaw ? -4.5 : -8.0;
+    const accelRate = isSuper
+      ? nitroActive
+        ? 38
+        : 26
+      : isBike
+      ? boost
+        ? 31
+        : 22
+      : isSuv
+      ? boost
+        ? 22
+        : 16.5
+      : isCar
+      ? boost
+        ? 24
+        : 17.5
+      : isRickshaw
+      ? 9.5
+      : 14.5;
+    const brakeRate = isSuper ? 40 : isBike ? 34 : isSuv ? 28 : isCar ? 30 : isRickshaw ? 16 : 22;
+    const dragRate = isSuper ? 7.2 : isBike ? 6.8 : isCar ? 6.5 : 8.2;
 
     if (inputY > 0.05) {
       if (this.signedSpeed < 0) {
@@ -2391,10 +3735,12 @@ export class ShonarParaEngine {
     this.speed = Math.abs(this.signedSpeed);
 
     // Steering responds smoothly with speed
-    const steerFactor = Math.min(1, this.speed / 4.0) * (this.signedSpeed >= -0.05 ? 1 : -1);
-    const turnRate = isSuper ? 2.25 : isCar ? 1.95 : 2.55;
+    const steerFactor = Math.min(1, this.speed / 3.5) * (this.signedSpeed >= -0.05 ? 1 : -1);
+    const turnRate = isBike ? 2.75 : isRickshaw ? 2.65 : isSuper ? 2.25 : isCar ? 1.95 : 2.55;
     const highSpeedDamp = isSuper
       ? Math.max(0.48, 1 - this.speed / 78)
+      : isBike
+      ? Math.max(0.52, 1 - this.speed / 74)
       : isCar
       ? Math.max(0.45, 1 - this.speed / 62)
       : 0.85;
@@ -2402,14 +3748,16 @@ export class ShonarParaEngine {
       this.facingYaw - inputX * turnRate * highSpeedDamp * steerFactor * dt
     );
 
-    // Subtle chassis lean into turns
-    const targetRoll = inputX * Math.min(1, this.speed / 16) * (isSuper ? 0.055 : isCar ? 0.048 : 0.085);
-    this.steerRoll = THREE.MathUtils.lerp(this.steerRoll, targetRoll, Math.min(1, dt * 8));
+    // Authentic chassis/rider lean into turns (sports bike leans dramatically into the corner!)
+    const targetRoll = isBike
+      ? -inputX * Math.min(1, this.speed / 14) * 0.28
+      : inputX * Math.min(1, this.speed / 16) * (isSuper ? 0.055 : isCar ? 0.048 : 0.085);
+    this.steerRoll = THREE.MathUtils.lerp(this.steerRoll, targetRoll, Math.min(1, dt * (isBike ? 10 : 8)));
 
     this.pos.x += Math.sin(this.facingYaw) * this.signedSpeed * dt;
     this.pos.z += Math.cos(this.facingYaw) * this.signedSpeed * dt;
 
-    const colliderRadius = isSuper ? 1.48 : isCar ? 1.45 : 1.02;
+    const colliderRadius = isSuv ? 1.56 : isSuper ? 1.48 : isCar ? 1.45 : isBike ? 0.68 : isRickshaw ? 0.88 : 1.02;
     this.resolveCollisions(colliderRadius);
 
     // Follow terrain & arched bridge slopes cleanly
@@ -2424,33 +3772,56 @@ export class ShonarParaEngine {
       const targetCamYaw = normalizeAngle(
         this.facingYaw + (this.signedSpeed >= 0 ? Math.PI : 0)
       );
-      this.camYaw = lerpAngle(this.camYaw, targetCamYaw, dt * (isSuper ? 3.5 : isCar ? 2.8 : 2.3));
+      this.camYaw = lerpAngle(
+        this.camYaw,
+        targetCamYaw,
+        dt * (isSuper ? 3.5 : isBike ? 3.4 : isCar ? 2.8 : 2.3)
+      );
     }
 
-    // Wheel spin, nitro flames & brake lights
-    const rig = isSuper ? this.playerSupercar : this.driveMode === 'car' ? this.playerCar : this.playerCng;
-    const wheelRadius = isCar ? 0.36 : 0.24;
+    // Wheel spin, pedal animation, nitro flames & brake lights
+    const wheelRadius = isSuv ? 0.44 : isCar ? 0.36 : isBike ? 0.32 : isRickshaw ? 0.38 : 0.24;
     const wheelDelta = (this.signedSpeed / wheelRadius) * dt;
-    for (let i = 0; i < rig.wheels.length; i++) {
-      rig.wheels[i].rotation.x += wheelDelta;
-    }
+    if (isRickshaw) {
+      for (let i = 0; i < this.playerRickshaw.wheels.length; i++) {
+        this.playerRickshaw.wheels[i].rotation.x += wheelDelta;
+      }
+      if (this.playerRickshaw.pullerLegs) {
+        const ped = this.elapsed * Math.max(2, this.speed * 1.4);
+        this.playerRickshaw.pullerLegs[0].rotation.x = Math.sin(ped) * 0.45 * Math.min(1, this.speed / 3);
+        this.playerRickshaw.pullerLegs[1].rotation.x = -Math.sin(ped) * 0.45 * Math.min(1, this.speed / 3);
+      }
+    } else {
+      const rig = isSuper
+        ? this.playerSupercar
+        : isSuv
+        ? this.playerSuv
+        : isBike
+        ? this.playerMotorbike
+        : this.driveMode === 'car'
+        ? this.playerCar
+        : this.playerCng;
+      for (let i = 0; i < rig.wheels.length; i++) {
+        rig.wheels[i].rotation.x += wheelDelta;
+      }
 
-    if (isSuper) {
-      for (const fl of this.playerSupercar.nitroFlames) {
-        fl.visible = nitroActive;
-        if (nitroActive) {
-          fl.scale.set(0.9 + Math.random() * 0.35, 0.9 + Math.random() * 0.35, 0.8 + Math.random() * 0.9);
+      if (isSuper) {
+        for (const fl of this.playerSupercar.nitroFlames) {
+          fl.visible = nitroActive;
+          if (nitroActive) {
+            fl.scale.set(0.9 + Math.random() * 0.35, 0.9 + Math.random() * 0.35, 0.8 + Math.random() * 0.9);
+          }
         }
       }
-    }
 
-    const braking = inputY < -0.1 && this.signedSpeed > 0.5;
-    rig.taillightMat.emissiveIntensity = braking ? 3.4 : (isSuper ? 1.2 : 0.45) + this.nightBlend * 1.4;
-    rig.headlightMat.emissiveIntensity = (isSuper ? 1.1 : 0.6) + this.nightBlend * 2.8;
-    rig.headlightCone.visible = this.nightBlend > 0.22;
-    const coneMat = rig.headlightCone.material as THREE.MeshBasicMaterial;
-    if (coneMat && typeof coneMat.opacity === 'number') {
-      coneMat.opacity = this.nightBlend * 0.16;
+      const braking = inputY < -0.1 && this.signedSpeed > 0.5;
+      rig.taillightMat.emissiveIntensity = braking ? 3.4 : (isSuper || isBike ? 1.2 : 0.45) + this.nightBlend * 1.4;
+      rig.headlightMat.emissiveIntensity = (isSuper || isBike ? 1.1 : 0.6) + this.nightBlend * 2.8;
+      rig.headlightCone.visible = this.nightBlend > 0.22;
+      const coneMat = rig.headlightCone.material as THREE.MeshBasicMaterial;
+      if (coneMat && typeof coneMat.opacity === 'number') {
+        coneMat.opacity = this.nightBlend * 0.16;
+      }
     }
 
     // Highway turbo dust / drift smoke puffs
@@ -2515,16 +3886,16 @@ export class ShonarParaEngine {
       Math.min(1, dt * 6)
     );
 
-    // Keep smoothly inside wide Shitalakshya River channel banks
+    // Keep smoothly inside wide 120m Shitalakshya River channel banks
     this.pos.x = THREE.MathUtils.clamp(
       this.pos.x + Math.sin(this.facingYaw) * this.signedSpeed * dt,
-      81.5,
-      124.5
+      SHITALAKSHYA_MIN_X + 6,
+      SHITALAKSHYA_MAX_X - 6
     );
     this.pos.z = THREE.MathUtils.clamp(
       this.pos.z + Math.cos(this.facingYaw) * this.signedSpeed * dt,
-      -210,
-      200
+      -1060,
+      960
     );
     const bob = Math.sin(this.elapsed * 4.2) * 0.09;
     this.pos.y = -1.15 + bob;
@@ -2591,9 +3962,9 @@ export class ShonarParaEngine {
       this.keys.has('ShiftRight') ||
       this.keys.has('KeyC');
 
-    // Horizontal thrust & smooth yaw turn
-    const maxCruise = 34.0;
-    const targetSpeed = inputY > 0.05 ? maxCruise * inputY : inputY < -0.05 ? -14 * -inputY : 0;
+    // Horizontal thrust & smooth yaw turn (tuned for 5 km² skyline flight)
+    const maxCruise = 54.0;
+    const targetSpeed = inputY > 0.05 ? maxCruise * inputY : inputY < -0.05 ? -18 * -inputY : 0;
     this.signedSpeed = THREE.MathUtils.lerp(this.signedSpeed, targetSpeed, Math.min(1, dt * 2.8));
     this.speed = Math.abs(this.signedSpeed);
 
@@ -2657,12 +4028,21 @@ export class ShonarParaEngine {
       pitch = -Math.atan2(hFront - hBack, 2.8);
     }
 
-    if (this.driveMode === 'cng') {
+    if (this.driveMode === 'rickshaw') {
+      this.playerRickshaw.group.position.set(this.pos.x, this.pos.y + 0.02, this.pos.z);
+      this.playerRickshaw.group.rotation.set(pitch, this.facingYaw, this.steerRoll);
+    } else if (this.driveMode === 'cng') {
       this.playerCng.group.position.set(this.pos.x, this.pos.y + 0.02, this.pos.z);
       this.playerCng.group.rotation.set(pitch, this.facingYaw, this.steerRoll);
+    } else if (this.driveMode === 'motorbike') {
+      this.playerMotorbike.group.position.set(this.pos.x, this.pos.y + 0.02, this.pos.z);
+      this.playerMotorbike.group.rotation.set(pitch, this.facingYaw, this.steerRoll);
     } else if (this.driveMode === 'car') {
       this.playerCar.group.position.set(this.pos.x, this.pos.y + 0.02, this.pos.z);
       this.playerCar.group.rotation.set(pitch, this.facingYaw, this.steerRoll);
+    } else if (this.driveMode === 'suv') {
+      this.playerSuv.group.position.set(this.pos.x, this.pos.y + 0.02, this.pos.z);
+      this.playerSuv.group.rotation.set(pitch, this.facingYaw, this.steerRoll);
     } else if (this.driveMode === 'supercar') {
       this.playerSupercar.group.position.set(this.pos.x, this.pos.y + 0.02, this.pos.z);
       this.playerSupercar.group.rotation.set(pitch, this.facingYaw, this.steerRoll);
@@ -2734,10 +4114,17 @@ export class ShonarParaEngine {
       const bY = getBridgeElevation(this.world.bridges, nx, nz);
       const ny = bY !== null ? bY : 0.03;
 
-      // Distance-cull far away traffic meshes for high FPS
-      const visDistSq = (nx - px) * (nx - px) + (nz - pz) * (nz - pz);
-      const maxVis = this.isSoftwareGl ? 190 : 250;
-      const isVisible = visDistSq <= maxVis * maxVis;
+      // Smart distance + frustum culling on far traffic vehicles for locked 60 FPS!
+      const visDistSq = (nx - this.camera.position.x) * (nx - this.camera.position.x) + (nz - this.camera.position.z) * (nz - this.camera.position.z);
+      const maxVis = this.activeViewDist + 10;
+      let isVisible = visDistSq <= maxVis * maxVis;
+      if (isVisible && visDistSq > 28 * 28) {
+        _cullSphere.center.set(nx, ny + 1.2, nz);
+        _cullSphere.radius = 4.2;
+        if (!_frustum.intersectsSphere(_cullSphere)) {
+          isVisible = false;
+        }
+      }
       v.group.visible = isVisible;
       if (!isVisible) {
         v.group.position.set(nx, ny, nz);
@@ -2812,12 +4199,17 @@ export class ShonarParaEngine {
       const bob = Math.sin(this.elapsed * 2.1 + i * 1.7) * 0.06;
       f.group.position.set(x, f.y + bob, z);
 
-      if (f.kind === 'speedboat') {
+      const fx = x - this.camera.position.x;
+      const fz = z - this.camera.position.z;
+      const ferryVisR = this.activeViewDist + 24;
+      f.group.visible = fx * fx + fz * fz <= ferryVisR * ferryVisR;
+
+      if (f.group.visible && f.kind === 'speedboat') {
         const yaw = f.dir === 1 ? Math.atan2(f.bx - f.ax, f.bz - f.az) : Math.atan2(f.ax - f.bx, f.az - f.bz);
         f.group.rotation.y = lerpAngle(f.group.rotation.y, yaw, Math.min(1, dt * 5));
       }
 
-      if (f.lanternMat) {
+      if (f.group.visible && f.lanternMat) {
         f.lanternMat.emissiveIntensity = 1.2 + this.nightBlend * 2.4;
       }
     }
@@ -2893,6 +4285,152 @@ export class ShonarParaEngine {
       gv.archMat.emissiveIntensity = 1.45 + Math.sin(this.elapsed * 2.8) * 0.45 + this.nightBlend * 0.9;
     }
 
+    // Passing Dhaka–Narayanganj Express Train: Chashara Station (-68) -> 2 No. Rail Gate (0) -> 1 No. Rail Gate (+42)
+    let trainVisible = false;
+    let trainWorldX = -140;
+    if (this.world.expressTrain) {
+      const prevCycle = this.trainCycle;
+      this.trainCycle = (this.trainCycle + dt) % 34;
+      if (this.trainCycle < prevCycle) {
+        this.trainHornPlayed = false;
+      }
+      if (this.trainCycle < 7.5) {
+        const u = this.trainCycle / 7.5;
+        const ease = 1 - Math.pow(1 - u, 2.2);
+        trainWorldX = THREE.MathUtils.lerp(-126, -68, ease);
+        trainVisible = true;
+      } else if (this.trainCycle < 12.5) {
+        trainWorldX = -68; // Brief passenger stop at Chashara Station platform
+        trainVisible = true;
+        if (!this.trainHornPlayed && this.trainCycle > 11.4) {
+          this.trainHornPlayed = true;
+          const dist = Math.hypot(this.pos.x - trainWorldX, this.pos.z - 32.95);
+          if (dist < 130) this.audio.playTrainHorn(dist);
+        }
+      } else if (this.trainCycle < 28.5) {
+        const u = (this.trainCycle - 12.5) / 16.0;
+        const ease = u < 0.25 ? (u * u) / 0.25 : 0.25 + (u - 0.25) * 1.0;
+        trainWorldX = THREE.MathUtils.lerp(-68, 66, Math.min(1, ease));
+        trainVisible = true;
+      } else {
+        trainWorldX = -126;
+        trainVisible = false;
+      }
+      this.world.expressTrain.position.set(trainWorldX, 0.22, 32.95);
+      this.world.expressTrain.visible = trainVisible;
+    }
+
+    // Animated 2 No. & 1 No. Rail Gate level-crossing barriers & flashing red warning lights
+    let ringCrossingDist = 999;
+    const gateBlink = Math.floor(this.elapsed * 4.5) % 2 === 0;
+    for (let i = 0; i < this.world.railGates.length; i++) {
+      const gate = this.world.railGates[i];
+      const trainNear = trainVisible && Math.abs(trainWorldX - gate.x) < 38;
+      const targetClose = trainNear ? 1 : 0;
+      gate.closeAmount = THREE.MathUtils.lerp(gate.closeAmount, targetClose, Math.min(1, dt * 3.2));
+      gate.northArm.rotation.z = THREE.MathUtils.lerp(1.25, 0, gate.closeAmount);
+      gate.southArm.rotation.z = THREE.MathUtils.lerp(-1.25, 0, gate.closeAmount);
+      if (trainNear || gate.closeAmount > 0.15) {
+        gate.lightAMat.color.setHex(gateBlink ? 0xff2b2b : 0x3f1010);
+        gate.lightBMat.color.setHex(gateBlink ? 0x3f1010 : 0xff2b2b);
+        const pd = Math.hypot(this.pos.x - gate.x, this.pos.z - gate.z);
+        if (pd < ringCrossingDist) ringCrossingDist = pd;
+      } else {
+        gate.lightAMat.color.setHex(0x3f1010);
+        gate.lightBMat.color.setHex(0x3f1010);
+      }
+    }
+    if (ringCrossingDist < 38) {
+      this.crossingBellTimer -= dt;
+      if (this.crossingBellTimer <= 0) {
+        this.crossingBellTimer = 0.72;
+        this.audio.playCrossingBell(ringCrossingDist);
+      }
+    }
+
+    // Khanpur 300-Bed Hospital glowing green Health Restore zone animation
+    if (this.world.hospitalHealRing) {
+      const hpPulse = 1 + Math.sin(this.elapsed * 3.6) * 0.09;
+      this.world.hospitalHealRing.scale.set(hpPulse, hpPulse, 1);
+    }
+    if (this.world.hospitalHealIcon) {
+      this.world.hospitalHealIcon.rotation.y += dt * 1.6;
+      this.world.hospitalHealIcon.position.y = 1.65 + Math.sin(this.elapsed * 2.8) * 0.18;
+    }
+
+    // Swarnapatti & Kalir Bazar lootable stores: shopkeeper surrender arms, red strobe & golden marker pulse
+    const alarmFlash = Math.floor(this.elapsed * 8.5) % 2 === 0;
+    for (let i = 0; i < this.world.lootableStores.length; i++) {
+      const s = this.world.lootableStores[i];
+      if (s.cooldown > 0) s.cooldown = Math.max(0, s.cooldown - dt);
+      if (s.surrenderTimer > 0) {
+        s.surrenderTimer = Math.max(0, s.surrenderTimer - dt);
+        const tremor = Math.sin(this.elapsed * 16 + i) * 0.08;
+        s.shopkeeperLeftArm.rotation.x = THREE.MathUtils.lerp(
+          s.shopkeeperLeftArm.rotation.x,
+          -2.85 + tremor,
+          Math.min(1, dt * 9)
+        );
+        s.shopkeeperRightArm.rotation.x = THREE.MathUtils.lerp(
+          s.shopkeeperRightArm.rotation.x,
+          -2.85 - tremor,
+          Math.min(1, dt * 9)
+        );
+        s.shopkeeperHead.rotation.y = Math.sin(this.elapsed * 9 + i) * 0.22;
+      } else {
+        const idle = Math.sin(this.elapsed * 2.2 + i * 1.4) * 0.06;
+        s.shopkeeperLeftArm.rotation.x = THREE.MathUtils.lerp(
+          s.shopkeeperLeftArm.rotation.x,
+          idle,
+          Math.min(1, dt * 6)
+        );
+        s.shopkeeperRightArm.rotation.x = THREE.MathUtils.lerp(
+          s.shopkeeperRightArm.rotation.x,
+          -idle,
+          Math.min(1, dt * 6)
+        );
+        s.shopkeeperHead.rotation.y = THREE.MathUtils.lerp(
+          s.shopkeeperHead.rotation.y,
+          Math.sin(this.elapsed * 0.9 + i) * 0.16,
+          Math.min(1, dt * 4)
+        );
+      }
+      if (s.alarmTimer > 0) {
+        s.alarmTimer = Math.max(0, s.alarmTimer - dt);
+        s.alarmBeaconMat.color.setHex(alarmFlash ? 0xff1e1e : 0x450a0a);
+      } else {
+        s.alarmBeaconMat.color.setHex(0x3f1010);
+      }
+      const mp = 1 + Math.sin(this.elapsed * 3.4 + i) * 0.1;
+      s.markerRing.scale.set(mp, mp, 1);
+      s.markerRing.visible = s.cooldown <= 0;
+    }
+
+    // Rotating glowing GTA-style 3D House icons at purchasable properties
+    for (let i = 0; i < this.world.propertyMarkers.length; i++) {
+      const pm = this.world.propertyMarkers[i];
+      pm.houseIcon.rotation.y += dt * 1.45;
+      pm.houseIcon.position.y = 1.65 + Math.sin(this.elapsed * 2.6 + i * 1.1) * 0.2;
+    }
+
+    // Active GPS Waypoint 3D beacon pulse & arrival check
+    if (this.gpsWaypoint && this.gpsBeacon.group.visible) {
+      const pulse = 1 + Math.sin(this.elapsed * 4.4) * 0.14;
+      this.gpsBeacon.ring.scale.set(pulse, pulse, 1);
+      this.gpsBeacon.pillarMat.opacity = 0.16 + Math.sin(this.elapsed * 3.2) * 0.06 + this.nightBlend * 0.1;
+      if (
+        !this.inMainMenu &&
+        Math.hypot(this.pos.x - this.gpsWaypoint.x, this.pos.z - this.gpsWaypoint.z) <= 11
+      ) {
+        const arrivedLabel = this.gpsWaypoint.label;
+        this.gpsWaypoint = null;
+        this.gpsBeacon.group.visible = false;
+        this.audio.playCollect(1);
+        this.emitToast('Arrived at Destination', arrivedLabel, 'emerald');
+        this.emitHudSnapshot();
+      }
+    }
+
     // Warm kettle steam puffs when player is near Mamar Tong Dokan
     if (this.pos.distanceToSquared(this.world.tongPosition) < 48 * 48) {
       this.steamTimer -= dt;
@@ -2956,7 +4494,8 @@ export class ShonarParaEngine {
       const missionLock = this.missions.isActive();
       const active = !missionLock && (cp.kind === 'chaa' ? cp.cooldown <= 0 : !cp.collected);
       const distSq = (cp.x - px) * (cp.x - px) + (cp.z - pz) * (cp.z - pz);
-      const visible = active && distSq < 185 * 185;
+      const cpMaxR = this.activeViewDist + 10;
+      const visible = active && distSq < cpMaxR * cpMaxR;
       cp.group.visible = visible;
 
       if (!visible) continue;
@@ -2987,14 +4526,17 @@ export class ShonarParaEngine {
       this.flavorIndex++;
       this.taka += cp.taka;
       this.chaaPoints += cp.chaa;
+      this.playerHealth = Math.min(100, this.playerHealth + 22);
+      this.playerStamina = 100;
       this.audio.playChaaSip();
       triggerHaptic([20, 35, 22]);
       this.spawnBurst(cp.x, cp.baseY + 1.1, cp.z, 0xffad42, 14);
       this.emitToast(
         isTongOrder ? `${flavor}` : 'Mamar Tong Chaa',
-        `+৳${cp.taka} · +${cp.chaa} Chaa · Speed Boost 15s`,
+        `+৳${cp.taka} · +${cp.chaa} Chaa · +22 HP & Boost 15s`,
         'amber'
       );
+      this.markSaveDirty();
       this.emitHudSnapshot();
       return;
     }
@@ -3005,6 +4547,7 @@ export class ShonarParaEngine {
     const bonus = this.streak > 1 ? Math.min(50, (this.streak - 1) * 10) : 0;
     this.taka += cp.taka + bonus;
     this.chaaPoints += cp.chaa;
+    this.markSaveDirty();
 
     this.audio.playCollect(this.streak);
     triggerHaptic([16, 26, 18]);
@@ -3045,8 +4588,11 @@ export class ShonarParaEngine {
       _tmpColorB.copy(_rainFog).lerp(_rainNightFog, n);
       _tmpColorA.lerp(_tmpColorB, this.rainBlend * 0.76);
     }
+    const preset = GRAPHICS_PRESETS[this.graphicsQuality] ?? GRAPHICS_PRESETS.smooth;
     this.fog.color.copy(_tmpColorA);
-    this.fog.density = THREE.MathUtils.lerp(0.0035, 0.0044, n) + this.rainBlend * 0.0028;
+    this.fog.density =
+      THREE.MathUtils.lerp(preset.fogDensityDay * 0.68, preset.fogDensityNight, n) +
+      this.rainBlend * 0.0028;
     (this.scene.background as THREE.Color).copy(_tmpColorA);
 
     for (let i = 0; i < this.world.riverUniforms.length; i++) {
@@ -3057,18 +4603,18 @@ export class ShonarParaEngine {
       ru.uFogDensity.value = this.fog.density;
     }
 
+    // Crisp sunny 12:00 PM daylight Hemisphere + Directional lighting (zero real-time shadow cost)
     this.keyLight.color.copy(_sunsetKey).lerp(_nightKey, n);
-    this.keyLight.intensity = THREE.MathUtils.lerp(2.55, 0.95, n) * (1 - this.rainBlend * 0.45);
+    this.keyLight.intensity = THREE.MathUtils.lerp(2.3, 0.8, n) * (1 - this.rainBlend * 0.36);
 
     this.hemiLight.color.copy(_sunsetHemiSky).lerp(_nightHemiSky, n);
     this.hemiLight.groundColor.copy(_sunsetHemiGround).lerp(_nightHemiGround, n);
-    this.hemiLight.intensity = THREE.MathUtils.lerp(0.78, 0.45, n) * (1 - this.rainBlend * 0.18);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(1.55, 0.62, n) * (1 - this.rainBlend * 0.14);
 
     this.rimLight.color.copy(_sunsetRim).lerp(_nightRim, n);
-    this.rimLight.intensity = THREE.MathUtils.lerp(0.52, 0.34, n);
+    this.rimLight.intensity = THREE.MathUtils.lerp(0.68, 0.36, n);
 
-    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.36, 0.15, n) + this.rainBlend * 0.14;
-    this.renderer.toneMappingExposure = THREE.MathUtils.lerp(1.04, 0.98, n);
+    this.renderer.toneMappingExposure = THREE.MathUtils.lerp(1.18, 1.02, n);
 
     // Building lit windows
     for (const mat of this.world.refs.nightEmissiveWindows) {
@@ -3192,6 +4738,8 @@ export class ShonarParaEngine {
   private computeCameraGoals(outTarget: THREE.Vector3, outPos: THREE.Vector3): void {
     const lookH = this.activeRide
       ? 1.75
+      : this.driveMode === 'suv'
+      ? 1.95
       : this.driveMode === 'car'
       ? 1.65
       : this.driveMode === 'cng'
@@ -3202,7 +4750,7 @@ export class ShonarParaEngine {
     const speedPull =
       this.driveMode === 'supercar'
         ? Math.min(3.8, this.speed * 0.075)
-        : this.driveMode === 'car'
+        : this.driveMode === 'car' || this.driveMode === 'suv'
         ? Math.min(2.6, this.speed * 0.065)
         : this.driveMode === 'armored_boat'
         ? Math.min(3.0, this.speed * 0.08)
@@ -3231,6 +4779,26 @@ export class ShonarParaEngine {
   }
 
   private updateCamera(dt: number): void {
+    // Cinematic Live 3D Drone Flyover while inside Main Menu
+    if (this.inMainMenu) {
+      const ang = this.elapsed * 0.14 + 0.45;
+      const radius = 58 + Math.sin(this.elapsed * 0.22) * 14;
+      const cx = 18 + Math.cos(ang) * radius;
+      const cz = 8 + Math.sin(ang) * (radius * 0.78);
+      const cy = 23 + Math.sin(this.elapsed * 0.31) * 7.5;
+      _camGoal.set(cx, cy, cz);
+      _camTarget.set(
+        10 + Math.sin(this.elapsed * 0.18) * 18,
+        4.5,
+        2 + Math.cos(this.elapsed * 0.15) * 12
+      );
+      this.smoothedCamPos.lerp(_camGoal, Math.min(1, dt * 1.4));
+      this.smoothedCamLook.lerp(_camTarget, Math.min(1, dt * 1.6));
+      this.camera.position.copy(this.smoothedCamPos);
+      this.camera.lookAt(this.smoothedCamLook);
+      return;
+    }
+
     if (this.cinCamOverride) {
       this.smoothedCamPos.lerp(this.cinCamOverride.pos, Math.min(1, dt * 3.8));
       this.smoothedCamLook.lerp(this.cinCamOverride.look, Math.min(1, dt * 4.5));
@@ -3243,7 +4811,12 @@ export class ShonarParaEngine {
     this.computeCameraGoals(_camTarget, _camGoal);
     const smoothPos = Math.min(
       1,
-      dt * (this.driveMode === 'supercar' ? 12 : this.driveMode === 'car' ? 10 : 8.5)
+      dt *
+        (this.driveMode === 'supercar'
+          ? 12
+          : this.driveMode === 'car' || this.driveMode === 'suv'
+          ? 10
+          : 8.5)
     );
     const smoothLook = Math.min(1, dt * 13);
     this.smoothedCamPos.lerp(_camGoal, smoothPos);
@@ -3263,11 +4836,156 @@ export class ShonarParaEngine {
   // INTERACT PROMPTS & HUD SNAPSHOT
   // =========================================================================
 
+  private getNearestSafehouse(): { x: number; z: number; label: string } {
+    let best = { x: 34, z: -14, label: 'Chashara Rooftop Safehouse' };
+    let bestDist = Math.hypot(this.pos.x - best.x, this.pos.z - best.z);
+    for (const id of this.ownedProperties) {
+      const p = PROPERTY_CATALOG.find((item) => item.id === id);
+      if (!p) continue;
+      const d = Math.hypot(this.pos.x - p.x, this.pos.z - p.z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = { x: p.x, z: p.z, label: `${p.name} Safehouse` };
+      }
+    }
+    return best;
+  }
+
+  private computeCrowdDensity(): number {
+    const hubs: ReadonlyArray<[number, number, number]> = [
+      [0, 0, 46], // Chashara Roundabout & Tong
+      [-29, -20, 38], // Shaheed Minar evening food-cart crowd
+      [0, 48, 42], // Bangabandhu Road hawker footpaths
+      [0, 33, 30], // 2 No. Rail Gate
+      [-26, 59, 44], // Swarnapatti & Kalir Bazar
+      [-68, 30, 32], // Chashara Railway Station
+    ];
+    let best = 0;
+    for (let i = 0; i < hubs.length; i++) {
+      const [hx, hz, r] = hubs[i];
+      const d = Math.hypot(this.pos.x - hx, this.pos.z - hz);
+      if (d < r) {
+        const v = 1 - d / r;
+        if (v > best) best = v;
+      }
+    }
+    return best;
+  }
+
+  private updateStoreLooting(dt: number): void {
+    const job = this.activeLoot;
+    if (!job) return;
+    const dist = Math.hypot(this.pos.x - job.store.counterX, this.pos.z - job.store.counterZ);
+    if (dist > 6.8 || this.driveMode !== 'foot') {
+      this.activeLoot = null;
+      this.emitToast(
+        'Loot Interrupted!',
+        'You stepped away from the counter — alarm & chase remain active!',
+        'amber'
+      );
+      this.emitHudSnapshot();
+      return;
+    }
+
+    job.elapsed += dt;
+    job.alarmPulse -= dt;
+    job.tickPulse -= dt;
+    if (job.alarmPulse <= 0) {
+      job.alarmPulse = 0.95;
+      this.audio.playStoreAlarm();
+    }
+    if (job.tickPulse <= 0) {
+      job.tickPulse = 1.0;
+      this.audio.playLootBagTick(job.elapsed / job.duration);
+    }
+
+    if (job.elapsed >= job.duration) {
+      const amount = job.estimatedLoot;
+      const store = job.store;
+      this.activeLoot = null;
+      this.carriedLootTaka += amount;
+      this.carriedLootFrom = store.name;
+      store.cooldown = 120;
+      this.player.lootBag.visible = true;
+      this.wantedSystem.setRobberyCharge(store.name, this.carriedLootTaka);
+      this.spawnBurst(store.counterX, 1.4, store.counterZ, 0xfacc15, 18);
+      this.audio.playCollect(4);
+      triggerHaptic([30, 20, 60]);
+
+      const sh = this.getNearestSafehouse();
+      this.gpsWaypoint = {
+        x: sh.x,
+        z: sh.z,
+        label: sh.label,
+        color: '#22c55e',
+      };
+      const gy = this.sampleGroundHeight(sh.x, sh.z, 2);
+      this.gpsBeacon.group.position.set(sh.x, Math.max(0, gy), sh.z);
+      this.gpsBeacon.group.visible = true;
+
+      this.emitToast(
+        `LOOT BAGGED · ৳${this.carriedLootTaka.toLocaleString()}!`,
+        `Escape the Search Zone & stash at ${sh.label}!`,
+        'amber'
+      );
+      this.renderMinimap();
+      this.emitHudSnapshot();
+    }
+  }
+
   private computeInteractPrompt(): InteractPrompt | null {
-    if (this.activeRide) return null;
+    if (this.activeRide || this.activeLoot) return null;
     const mPrompt = this.missions.getInteractPrompt();
     if (mPrompt) return mPrompt;
     if (this.missions.isActive()) return null;
+
+    // 0a. Bank carried Swarnapatti / Kalir Bazar stolen loot at Safehouse
+    if (this.carriedLootTaka > 0) {
+      const safehouses: Array<{ x: number; z: number; name: string }> = [
+        { x: 34, z: -14, name: 'Chashara Rooftop Safehouse' },
+      ];
+      for (const id of this.ownedProperties) {
+        const p = PROPERTY_CATALOG.find((item) => item.id === id);
+        if (p && p.id !== 'prop_rooftop_cafe') {
+          safehouses.push({ x: p.x, z: p.z, name: p.name });
+        }
+      }
+      for (const sh of safehouses) {
+        if (Math.hypot(this.pos.x - sh.x, this.pos.z - sh.z) <= 9.2) {
+          const stars = this.wantedSystem.getStars();
+          return {
+            action: 'bank_loot',
+            label:
+              stars > 0
+                ? 'Escape Search Zone to Stash Loot'
+                : `Press E · Stash ৳${this.carriedLootTaka.toLocaleString()} Loot`,
+            shortLabel: 'Stash',
+            disabled: stars > 0,
+          };
+        }
+      }
+    }
+
+    // 0b. Swarnapatti & Kalir Bazar Walk-In Lootable Stores
+    for (const store of this.world.lootableStores) {
+      if (Math.hypot(this.pos.x - store.counterX, this.pos.z - store.counterZ) <= 5.6) {
+        if (store.cooldown > 0) {
+          return {
+            action: 'loot_store',
+            metaId: store.id,
+            label: `${store.name} · Vault Empty (${Math.ceil(store.cooldown)}s)`,
+            shortLabel: 'Looted',
+            disabled: true,
+          };
+        }
+        return {
+          action: 'loot_store',
+          metaId: store.id,
+          label: `LOOT STORE · ${store.name} (Press E)`,
+          shortLabel: 'LOOT',
+        };
+      }
+    }
 
     // 1. Mamar Tong Dokan Chaa
     const tongCp = this.world.checkpoints.find((c) => c.id === 'tong_main');
@@ -3371,6 +5089,53 @@ export class ShonarParaEngine {
       }
     }
 
+    // 7. Purchasable Properties / Owned Safehouses
+    for (const p of PROPERTY_CATALOG) {
+      if (Math.hypot(this.pos.x - p.x, this.pos.z - p.z) <= 7.8) {
+        const owned = this.ownedProperties.includes(p.id);
+        return {
+          action: 'property_desk',
+          metaId: p.id,
+          label: owned
+            ? `Press E · ${p.name} (Manage / Collect ৳)`
+            : `Press E · Buy ${p.name} · ৳${p.price.toLocaleString()}`,
+          shortLabel: owned ? 'Safehouse' : 'Buy',
+        };
+      }
+    }
+
+    // 8. Chashara Style Shop (Outfit Customization)
+    if (
+      Math.hypot(
+        this.pos.x - this.world.styleShopPos.x,
+        this.pos.z - this.world.styleShopPos.z
+      ) <= 7.2
+    ) {
+      return {
+        action: 'style_shop',
+        label: 'Press E · Chashara Style Shop (Outfits)',
+        shortLabel: 'Style',
+      };
+    }
+
+    // 9. Khanpur 300-Bed Hospital (Medical Recovery)
+    if (
+      Math.hypot(
+        this.pos.x - this.world.hospitalPos.x,
+        this.pos.z - this.world.hospitalPos.z
+      ) <= 9.2
+    ) {
+      return {
+        action: 'hospital_heal',
+        label:
+          this.playerHealth < 100
+            ? 'Press E · Restore 100% Health (৳150)'
+            : 'Khanpur Hospital · Health 100%',
+        shortLabel: 'Heal',
+        disabled: this.playerHealth >= 100,
+      };
+    }
+
     return null;
   }
 
@@ -3445,9 +5210,41 @@ export class ShonarParaEngine {
       activeCases: [...this.wantedSystem.getActiveCases()],
       totalBailFee: this.wantedSystem.getTotalBailFee(0),
       bustedBanner: this.wantedSystem.getBustedBanner(),
+      playerHealth: Math.round(this.playerHealth),
+      playerStamina: Math.round(this.playerStamina),
+      gameClock: this.formatGameClock(),
+      graphicsQuality: this.graphicsQuality,
+      ownedProperties: [...this.ownedProperties],
+      pendingIncome: Math.floor(this.pendingIncome),
+      incomePerMin: this.getIncomePerMin(),
+      ownedVehicles: [...this.ownedVehicles],
+      activeOutfitId: this.activeOutfitId,
+      sunglassesEquipped: this.sunglassesEquipped,
+      gpsWaypoint: this.gpsWaypoint,
+      gpsDistance: this.gpsWaypoint
+        ? Math.round(Math.hypot(this.gpsWaypoint.x - this.pos.x, this.gpsWaypoint.z - this.pos.z))
+        : null,
+      inMainMenu: this.inMainMenu,
+      hasSavedGame: this.hasSavedGame,
       activeChunks: this.activeChunks,
       totalChunks: this.totalChunks,
       webglLost: this.webglLost,
+      activeLoot: this.activeLoot
+        ? {
+            storeId: this.activeLoot.store.id,
+            storeName: this.activeLoot.store.name,
+            storeBn: this.activeLoot.store.bn,
+            progressPct: Math.min(
+              100,
+              Math.round((this.activeLoot.elapsed / this.activeLoot.duration) * 100)
+            ),
+            secondsLeft: Math.max(0, Number((this.activeLoot.duration - this.activeLoot.elapsed).toFixed(1))),
+            estimatedLoot: this.activeLoot.estimatedLoot,
+          }
+        : null,
+      carriedLootTaka: this.carriedLootTaka,
+      carriedLootFrom: this.carriedLootFrom,
+      safehouseLabel: this.getNearestSafehouse().label,
     });
   }
 
@@ -3465,47 +5262,64 @@ export class ShonarParaEngine {
     const h = canvas.height;
     const halfW = w * 0.5;
     const halfH = h * 0.5;
-    // Zoom out slightly when driving fast on highway
+    const radarR = Math.min(halfW, halfH) - 3;
+
     const windowMeters =
       this.driveMode === 'helicopter'
-        ? 340
+        ? 480
         : this.driveMode === 'supercar'
-        ? 275
+        ? 360
         : this.driveMode === 'armored_boat'
-        ? 250
-        : this.driveMode === 'car'
-        ? 230
+        ? 320
+        : this.driveMode === 'car' || this.driveMode === 'suv' || this.driveMode === 'motorbike'
+        ? 290
         : this.driveMode === 'cng'
-        ? 195
-        : 165;
+        ? 235
+        : 175;
     const scale = w / windowMeters;
     const px = this.pos.x;
     const pz = this.pos.z;
 
-    const toX = (wx: number) => halfW + (wx - px) * scale;
-    const toY = (wz: number) => halfH + (wz - pz) * scale;
+    // World coords relative to player (before rotating so camera forward points UP!)
+    const relX = (wx: number) => (wx - px) * scale;
+    const relY = (wz: number) => (wz - pz) * scale;
+
+    ctx.clearRect(0, 0, w, h);
+
+    // Clip to crisp circular GTA-style radar aperture
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(halfW, halfH, radarR, 0, Math.PI * 2);
+    ctx.clip();
 
     // Land background
-    ctx.fillStyle = this.nightBlend > 0.5 ? '#161b22' : '#26241f';
+    ctx.fillStyle = this.nightBlend > 0.5 ? '#151b23' : '#252620';
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle rivers (Shitalakshya & Meghna)
-    ctx.fillStyle = this.nightBlend > 0.5 ? '#0e3648' : '#145369';
+    // Rotate world layer by +this.camYaw so camera forward (-sin(camYaw), -cos(camYaw)) aligns to screen UP (0, -1)!
+    const rot = this.camYaw;
+    const bound = radarR * 1.48;
+    ctx.save();
+    ctx.translate(halfW, halfH);
+    ctx.rotate(rot);
+
+    // Rivers (Shitalakshya & Meghna — natural greenish-teal tint)
+    ctx.fillStyle = this.nightBlend > 0.5 ? '#0e3240' : '#1b5561';
     for (const r of this.world.rivers) {
-      const rx = toX(r.minX);
-      const ry = toY(r.minZ);
+      const rx = relX(r.minX);
+      const ry = relY(r.minZ);
       const rw = (r.maxX - r.minX) * scale;
       const rh = (r.maxZ - r.minZ) * scale;
-      if (rx + rw < 0 || rx > w || ry + rh < 0 || ry > h) continue;
+      if (rx + rw < -bound || rx > bound || ry + rh < -bound || ry > bound) continue;
       ctx.fillRect(rx, ry, rw, rh);
     }
 
-    // Mayadip Island on radar
+    // Mayadip Island
     const isl = this.world.islandCenter;
-    const ix = toX(isl.x);
-    const iy = toY(isl.z);
+    const ix = relX(isl.x);
+    const iy = relY(isl.z);
     const ir = isl.radius * scale;
-    if (ix + ir >= 0 && ix - ir <= w && iy + ir >= 0 && iy - ir <= h) {
+    if (ix + ir >= -bound && ix - ir <= bound && iy + ir >= -bound && iy - ir <= bound) {
       ctx.fillStyle = '#c2a679';
       ctx.beginPath();
       ctx.arc(ix, iy, ir, 0, Math.PI * 2);
@@ -3519,46 +5333,122 @@ export class ShonarParaEngine {
     // Parks & green fields
     for (let i = 0; i < this.world.minimapParks.length; i++) {
       const p = this.world.minimapParks[i];
-      const rx = toX(p.x - p.w * 0.5);
-      const ry = toY(p.z - p.d * 0.5);
+      const rx = relX(p.x - p.w * 0.5);
+      const ry = relY(p.z - p.d * 0.5);
       const rw = p.w * scale;
       const rd = p.d * scale;
-      if (rx + rw < 0 || rx > w || ry + rd < 0 || ry > h) continue;
+      if (rx + rw < -bound || rx > bound || ry + rd < -bound || ry > bound) continue;
       ctx.fillStyle = p.color;
       ctx.fillRect(rx, ry, rw, rd);
     }
 
-    // Highways & roads
+    // Color-coded Multi-Lane Highways & Roads (yellow 6-lane, warm white 4-lane, grey streets)
+    ctx.lineCap = 'round';
+    for (let i = 0; i < MEGA_MAP_ROADS.length; i++) {
+      const seg = MEGA_MAP_ROADS[i];
+      const x1 = relX(seg.x1);
+      const y1 = relY(seg.z1);
+      const x2 = relX(seg.x2);
+      const y2 = relY(seg.z2);
+      if (
+        Math.max(x1, x2) < -bound - 10 ||
+        Math.min(x1, x2) > bound + 10 ||
+        Math.max(y1, y2) < -bound - 10 ||
+        Math.min(y1, y2) > bound + 10
+      ) {
+        continue;
+      }
+      if (seg.tier === 'national6') {
+        ctx.strokeStyle = '#1c1917';
+        ctx.lineWidth = Math.max(5.5, 26 * scale);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = Math.max(3.6, 21 * scale);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      } else if (seg.tier === 'regional4') {
+        ctx.strokeStyle = '#1f2937';
+        ctx.lineWidth = Math.max(4.2, 18 * scale);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.strokeStyle = '#e5e7eb';
+        ctx.lineWidth = Math.max(2.6, 13.5 * scale);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = seg.tier === 'rural' ? '#78716c' : '#94a3b8';
+        ctx.lineWidth = Math.max(1.8, (seg.tier === 'rural' ? 6 : 9) * scale);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+    }
+
+    // Legacy inner core road quads (if any)
     for (let i = 0; i < this.world.minimapRoads.length; i++) {
       const r = this.world.minimapRoads[i];
-      const rx = toX(r.x - r.w * 0.5);
-      const ry = toY(r.z - r.d * 0.5);
-      const rw = Math.max(1.5, r.w * scale);
-      const rd = Math.max(1.5, r.d * scale);
-      if (rx + rw < 0 || rx > w || ry + rd < 0 || ry > h) continue;
+      const rx = relX(r.x - r.w * 0.5);
+      const ry = relY(r.z - r.d * 0.5);
+      const rw = Math.max(1.8, r.w * scale);
+      const rd = Math.max(1.8, r.d * scale);
+      if (rx + rw < -bound || rx > bound || ry + rd < -bound || ry > bound) continue;
       ctx.fillStyle = r.color;
       ctx.fillRect(rx, ry, rw, rd);
     }
 
-    // Arched Shitalakshya Bridges (crimson highlight)
-    ctx.fillStyle = '#d94848';
+    // Black & white dashed Narayanganj Railway Corridor (z = 32.95, x = -126..368)
+    {
+      const rx1 = relX(-126);
+      const rx2 = relX(368);
+      const ry = relY(32.95);
+      if (ry >= -bound - 4 && ry <= bound + 4 && rx2 >= -bound && rx1 <= bound) {
+        ctx.save();
+        ctx.strokeStyle = '#111827';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(rx1, ry);
+        ctx.lineTo(rx2, ry);
+        ctx.stroke();
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(rx1, ry);
+        ctx.lineTo(rx2, ry);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Arched Shitalakshya Bridges (crimson)
+    ctx.fillStyle = '#dc4545';
     for (const b of this.world.bridges) {
-      const rx = toX(b.xStart);
-      const ry = toY(b.zCenter - b.halfWidth);
+      const rx = relX(b.xStart);
+      const ry = relY(b.zCenter - b.halfWidth);
       const rw = (b.xEnd - b.xStart) * scale;
-      const rd = Math.max(3, b.halfWidth * 2 * scale);
-      if (rx + rw < 0 || rx > w || ry + rd < 0 || ry > h) continue;
+      const rd = Math.max(3.6, b.halfWidth * 2 * scale);
+      if (rx + rw < -bound || rx > bound || ry + rd < -bound || ry > bound) continue;
       ctx.fillRect(rx, ry, rw, rd);
     }
 
     // Buildings
     for (let i = 0; i < this.world.minimapBuildings.length; i++) {
       const b = this.world.minimapBuildings[i];
-      const rx = toX(b.x - b.w * 0.5);
-      const ry = toY(b.z - b.d * 0.5);
+      const rx = relX(b.x - b.w * 0.5);
+      const ry = relY(b.z - b.d * 0.5);
       const rw = Math.max(1.5, b.w * scale);
       const rd = Math.max(1.5, b.d * scale);
-      if (rx + rw < 0 || rx > w || ry + rd < 0 || ry > h) continue;
+      if (rx + rw < -bound || rx > bound || ry + rd < -bound || ry > bound) continue;
       ctx.fillStyle = b.color;
       ctx.fillRect(rx, ry, rw, rd);
     }
@@ -3566,56 +5456,346 @@ export class ShonarParaEngine {
     // Live ferries (cyan bars)
     ctx.fillStyle = '#38bdf8';
     for (const f of this.world.ferries) {
-      const fx = toX(f.group.position.x);
-      const fy = toY(f.group.position.z);
-      if (fx < -6 || fx > w + 6 || fy < -6 || fy > h + 6) continue;
+      const fx = relX(f.group.position.x);
+      const fy = relY(f.group.position.z);
+      if (Math.hypot(fx, fy) > bound) continue;
       ctx.fillRect(fx - 3.5, fy - 2, 7, 4);
     }
 
     // Nearby traffic dots
     for (let i = 0; i < this.world.vehicles.length; i++) {
       const v = this.world.vehicles[i];
-      const vx = toX(v.group.position.x);
-      const vy = toY(v.group.position.z);
-      if (vx < 0 || vx > w || vy < 0 || vy > h) continue;
+      const vx = relX(v.group.position.x);
+      const vy = relY(v.group.position.z);
+      if (Math.hypot(vx, vy) > radarR + 2) continue;
       ctx.fillStyle = v.kind === 'cng' ? '#22c55e' : v.kind === 'car' ? '#f87171' : '#f472b6';
-      ctx.fillRect(vx - 1.5, vy - 1.5, 3, 3);
+      ctx.fillRect(vx - 1.3, vy - 1.3, 2.6, 2.6);
     }
 
-    // Zoom radar slightly wider for high-speed supercar / helicopter / mission awareness
+    // GPS Waypoint route line (GTA-style bold magenta dashed path!)
+    if (this.gpsWaypoint) {
+      const gx = relX(this.gpsWaypoint.x);
+      const gy = relY(this.gpsWaypoint.z);
+      ctx.save();
+      ctx.strokeStyle = '#e879f9';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(gx, gy);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // GTA-Style Flashing Red / Blue Wanted Search Zone + Units
+    const wSnap = this.wantedSystem.buildSnapshot();
+    if (wSnap.stars > 0) {
+      const redPhase = Math.sin(this.elapsed * 10) > 0;
+      const sx = relX(wSnap.searchCenterX);
+      const sy = relY(wSnap.searchCenterZ);
+      const sr = wSnap.searchRadius * scale;
+
+      ctx.save();
+      ctx.fillStyle = redPhase ? 'rgba(239, 68, 68, 0.24)' : 'rgba(59, 130, 246, 0.24)';
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = redPhase ? 'rgba(248, 113, 113, 0.92)' : 'rgba(96, 165, 250, 0.92)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 1.6;
+      for (const rb of this.wantedSystem.getRoadblockBlips()) {
+        const rx = relX(rb.x);
+        const ry = relY(rb.z);
+        if (Math.hypot(rx, ry) > radarR + 4) continue;
+        ctx.beginPath();
+        ctx.moveTo(rx - 3.5, ry - 3.5);
+        ctx.lineTo(rx + 3.5, ry + 3.5);
+        ctx.moveTo(rx + 3.5, ry - 3.5);
+        ctx.lineTo(rx - 3.5, ry + 3.5);
+        ctx.stroke();
+      }
+
+      const uBlips = this.wantedSystem.getUnitBlips();
+      for (let i = 0; i < uBlips.length; i++) {
+        const u = uBlips[i];
+        const ux = relX(u.x);
+        const uy = relY(u.z);
+        if (Math.hypot(ux, uy) > radarR + 2) continue;
+        const alt = (redPhase && i % 2 === 0) || (!redPhase && i % 2 === 1);
+        ctx.fillStyle =
+          u.tier === 'bgb'
+            ? alt
+              ? '#ef4444'
+              : '#fde047'
+            : alt
+            ? '#ef4444'
+            : '#3b82f6';
+        ctx.beginPath();
+        ctx.arc(ux, uy, u.tier === 'bgb' ? 4.0 : 3.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = u.tier === 'rab' ? '#f59e0b' : '#ffffff';
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore(); // End world-space rotated block
+
+    // Helper: transform world point to rotated screen-space coords for upright icons!
+    const cosR = Math.cos(rot);
+    const sinR = Math.sin(rot);
+    const toScreen = (wx: number, wz: number): [number, number] => {
+      const dx = (wx - px) * scale;
+      const dz = (wz - pz) * scale;
+      return [halfW + dx * cosR - dz * sinR, halfH + dx * sinR + dz * cosR];
+    };
+
     const missionActive = this.missions.isActive();
 
-    // Free-roam landmark pins (dimmed/hidden during focused missions)
+    // Extended Narayanganj Railway track (z = 32.95) & live moving Express Train bar
+    {
+      const [rx1, ry1] = toScreen(-126, 32.95);
+      const [rx2, ry2] = toScreen(60, 32.95);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(214, 211, 209, 0.45)';
+      ctx.lineWidth = 2.0;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(rx1, ry1);
+      ctx.lineTo(rx2, ry2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (this.world.expressTrain && this.world.expressTrain.visible) {
+        const tx = this.world.expressTrain.position.x;
+        const [tx1, ty1] = toScreen(tx - 9, 32.95);
+        const [tx2, ty2] = toScreen(tx + 9, 32.95);
+        ctx.strokeStyle = '#16a34a';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(tx1, ty1);
+        ctx.lineTo(tx2, ty2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Free-roam iconic pins (drawn upright on rotated radar!)
     if (!missionActive) {
-      for (let i = 0; i < this.world.checkpoints.length; i++) {
-        const cp = this.world.checkpoints[i];
-        if (cp.kind === 'spot' && cp.collected) continue;
-        const cx = toX(cp.x);
-        const cy = toY(cp.z);
-        const inView = cx >= 4 && cx <= w - 4 && cy >= 4 && cy <= h - 4;
-        if (inView) {
-          ctx.fillStyle = cp.kind === 'chaa' ? '#ff9f2e' : UPAZILA_COLOR_MAP[cp.upazila] || '#ffd24c';
+      // Shimmering Gold Diamonds for Swarnapatti & Kalir Bazar lootable stores
+      for (const s of this.world.lootableStores) {
+        if (s.cooldown > 0) continue;
+        const [lx, ly] = toScreen(s.counterX, s.counterZ);
+        if (Math.hypot(lx - halfW, ly - halfH) > radarR - 5) continue;
+        ctx.fillStyle = s.alarmTimer > 0 ? '#ef4444' : '#facc15';
+        ctx.beginPath();
+        ctx.moveTo(lx, ly - 4.4);
+        ctx.lineTo(lx + 4.0, ly);
+        ctx.lineTo(lx, ly + 4.4);
+        ctx.lineTo(lx - 4.0, ly);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#1c1917';
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+      }
+
+      // Pulsing green Safehouse $ stash ring while carrying stolen loot!
+      if (this.carriedLootTaka > 0) {
+        const sh = this.getNearestSafehouse();
+        const [sx, sy] = toScreen(sh.x, sh.z);
+        const dFromCenter = Math.hypot(sx - halfW, sy - halfH);
+        const clampedX = dFromCenter > radarR - 7 ? halfW + ((sx - halfW) / dFromCenter) * (radarR - 7) : sx;
+        const clampedY = dFromCenter > radarR - 7 ? halfH + ((sy - halfH) / dFromCenter) * (radarR - 7) : sy;
+        const pulseR = 6.2 + Math.sin(this.elapsed * 6) * 2.0;
+        ctx.strokeStyle = this.wantedSystem.getStars() > 0 ? '#f59e0b' : '#22c55e';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(clampedX, clampedY, pulseR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#052e16';
+        ctx.beginPath();
+        ctx.arc(clampedX, clampedY, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#4ade80';
+        ctx.font = 'bold 8px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('$', clampedX, clampedY + 0.4);
+      }
+
+      // Property icons (Green house = For Sale, Blue house = Owned)
+      const ownedSet = new Set(this.ownedProperties);
+      for (const p of PROPERTY_CATALOG) {
+        const [sx, sy] = toScreen(p.x, p.z);
+        if (Math.hypot(sx - halfW, sy - halfH) > radarR - 5) continue;
+        ctx.fillStyle = ownedSet.has(p.id) ? '#3b82f6' : '#22c55e';
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 4.8);
+        ctx.lineTo(sx + 4.4, sy - 0.6);
+        ctx.lineTo(sx + 3.2, sy - 0.6);
+        ctx.lineTo(sx + 3.2, sy + 4.0);
+        ctx.lineTo(sx - 3.2, sy + 4.0);
+        ctx.lineTo(sx - 3.2, sy - 0.6);
+        ctx.lineTo(sx - 4.4, sy - 0.6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#0d0b0a';
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+      }
+
+      // Style shop (pink square/shirt dot)
+      {
+        const [sx, sy] = toScreen(this.world.styleShopPos.x, this.world.styleShopPos.z);
+        if (Math.hypot(sx - halfW, sy - halfH) <= radarR - 5) {
+          ctx.fillStyle = '#ec4899';
           ctx.beginPath();
-          ctx.arc(cx, cy, cp.kind === 'chaa' ? 3.5 : 3.1, 0, Math.PI * 2);
+          ctx.arc(sx, sy, 4.0, 0, Math.PI * 2);
           ctx.fill();
-          ctx.strokeStyle = '#fff8e7';
+          ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 1;
           ctx.stroke();
         }
       }
+
+      // Khanpur Hospital (white badge with red cross)
+      {
+        const [hx, hy] = toScreen(this.world.hospitalPos.x, this.world.hospitalPos.z);
+        if (Math.hypot(hx - halfW, hy - halfH) <= radarR - 5) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(hx - 4, hy - 4, 8, 8);
+          ctx.fillStyle = '#dc2626';
+          ctx.fillRect(hx - 1.1, hy - 3, 2.2, 6);
+          ctx.fillRect(hx - 3, hy - 1.1, 6, 2.2);
+        }
+      }
+
+      // Repair & Paint Garages (Red Wrench square)
+      for (const g of this.world.garages) {
+        const [gx, gy] = toScreen(g.x, g.z);
+        if (Math.hypot(gx - halfW, gy - halfH) <= radarR - 5) {
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(gx - 3.8, gy - 3.8, 7.6, 7.6);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(gx - 3.8, gy - 3.8, 7.6, 7.6);
+        }
+      }
+
+      // Mission Start Trophies (Silver/Gold star diamonds)
+      for (const m of MISSION_CATALOG) {
+        const [mx, my] = toScreen(m.startX, m.startZ);
+        if (Math.hypot(mx - halfW, my - halfH) <= radarR - 6) {
+          ctx.fillStyle = '#e2e8f0';
+          ctx.beginPath();
+          ctx.moveTo(mx, my - 4.8);
+          ctx.lineTo(mx + 3.6, my);
+          ctx.lineTo(mx, my + 4.8);
+          ctx.lineTo(mx - 3.6, my);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+
+      // Tong Chaa & uncollected checkpoints
+      for (let i = 0; i < this.world.checkpoints.length; i++) {
+        const cp = this.world.checkpoints[i];
+        if (cp.kind === 'spot' && cp.collected) continue;
+        const [cx, cy] = toScreen(cp.x, cp.z);
+        if (Math.hypot(cx - halfW, cy - halfH) > radarR - 5) continue;
+        const lm = DISTRICT_LANDMARKS.find((l) => l.id === cp.id);
+        if (lm?.kind === 'security') {
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - 4.2);
+          ctx.lineTo(cx + 3.6, cy - 1.8);
+          ctx.lineTo(cx + 2.6, cy + 3.2);
+          ctx.lineTo(cx, cy + 4.4);
+          ctx.lineTo(cx - 2.6, cy + 3.2);
+          ctx.lineTo(cx - 3.6, cy - 1.8);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#0c4a6e';
+          ctx.lineWidth = 0.9;
+          ctx.stroke();
+          continue;
+        }
+        ctx.fillStyle = cp.kind === 'chaa' ? '#ff9f2e' : UPAZILA_COLOR_MAP[cp.upazila] || '#ffd24c';
+        ctx.beginPath();
+        ctx.arc(cx, cy, cp.kind === 'chaa' ? 3.8 : 2.9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fff8e7';
+        ctx.lineWidth = 0.85;
+        ctx.stroke();
+      }
     }
 
-    // Dynamic AAA Mission Objectives, Guards, Enemies, Rivals & Edge-Clamped Target Arrow!
+    // Legal Bail Desks (pulsing gold diamonds when active মামলা!)
+    const hasCases = this.wantedSystem.getActiveCases().length > 0;
+    for (const lv of this.world.legalVenues) {
+      const [lx, ly] = toScreen(lv.x, lv.z);
+      if (Math.hypot(lx - halfW, ly - halfH) > radarR - 5) continue;
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = hasCases && Math.sin(this.elapsed * 8) > 0 ? '#fde047' : '#d97706';
+      ctx.fillRect(-3.2, -3.2, 6.4, 6.4);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 0.9;
+      ctx.strokeRect(-3.2, -3.2, 6.4, 6.4);
+      ctx.restore();
+    }
+
+    // GPS Waypoint dot or edge-clamped directional arrow
+    if (this.gpsWaypoint) {
+      const [wx, wy] = toScreen(this.gpsWaypoint.x, this.gpsWaypoint.z);
+      const d = Math.hypot(wx - halfW, wy - halfH);
+      if (d <= radarR - 7) {
+        ctx.fillStyle = '#e879f9';
+        ctx.beginPath();
+        ctx.arc(wx, wy, 4.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      } else {
+        const ang = Math.atan2(wy - halfH, wx - halfW);
+        const ex = halfW + Math.cos(ang) * (radarR - 8);
+        const ey = halfH + Math.sin(ang) * (radarR - 8);
+        ctx.save();
+        ctx.translate(ex, ey);
+        ctx.rotate(ang);
+        ctx.fillStyle = '#e879f9';
+        ctx.beginPath();
+        ctx.moveTo(5.5, 0);
+        ctx.lineTo(-3.6, -3.8);
+        ctx.lineTo(-3.6, 3.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Dynamic AAA Mission Objectives & Edge-Clamped Target Arrow
     const mBlips = this.missions.getBlips();
     for (let i = 0; i < mBlips.length; i++) {
       const b = mBlips[i];
-      const bx = toX(b.x);
-      const by = toY(b.z);
-      const inView = bx >= 6 && bx <= w - 6 && by >= 6 && by <= h - 6;
-
-      if (inView) {
+      const [bx, by] = toScreen(b.x, b.z);
+      const d = Math.hypot(bx - halfW, by - halfH);
+      if (d <= radarR - 6) {
         if (b.kind === 'guard' && typeof b.yaw === 'number') {
-          const gAng = Math.atan2(Math.cos(b.yaw), Math.sin(b.yaw));
+          const gAng = Math.atan2(Math.cos(b.yaw), Math.sin(b.yaw)) + rot;
           ctx.fillStyle = 'rgba(245, 158, 11, 0.34)';
           ctx.beginPath();
           ctx.moveTo(bx, by);
@@ -3625,7 +5805,7 @@ export class ShonarParaEngine {
         }
         ctx.fillStyle = b.color;
         ctx.beginPath();
-        const r = b.kind === 'objective' || b.kind === 'gate' ? 4.4 : b.kind === 'ally' ? 4.2 : 3.2;
+        const r = b.kind === 'objective' || b.kind === 'gate' ? 4.5 : b.kind === 'ally' ? 4.2 : 3.2;
         ctx.arc(bx, by, r, 0, Math.PI * 2);
         ctx.fill();
         if (b.isPrimary || b.kind === 'ally') {
@@ -3634,17 +5814,15 @@ export class ShonarParaEngine {
           ctx.stroke();
         }
       } else if (b.isPrimary) {
-        // Clamp crisp directional pointer along radar edge so objective is NEVER lost!
         const ang = Math.atan2(by - halfH, bx - halfW);
-        const edgeR = halfW - 7;
-        const ex = halfW + Math.cos(ang) * edgeR;
-        const ey = halfH + Math.sin(ang) * edgeR;
+        const ex = halfW + Math.cos(ang) * (radarR - 8);
+        const ey = halfH + Math.sin(ang) * (radarR - 8);
         ctx.save();
         ctx.translate(ex, ey);
         ctx.rotate(ang);
         ctx.fillStyle = b.color;
         ctx.beginPath();
-        ctx.moveTo(5, 0);
+        ctx.moveTo(5.2, 0);
         ctx.lineTo(-3.5, -3.5);
         ctx.lineTo(-3.5, 3.5);
         ctx.closePath();
@@ -3656,122 +5834,63 @@ export class ShonarParaEngine {
       }
     }
 
-    // Glowing Repair & Paint Garage icons (cyan wrench dots)
-    for (const g of this.world.garages) {
-      const gx = toX(g.x);
-      const gy = toY(g.z);
-      if (gx >= 3 && gx <= w - 3 && gy >= 3 && gy <= h - 3) {
-        ctx.fillStyle = '#06b6d4';
-        ctx.fillRect(gx - 3.5, gy - 3.5, 7, 7);
-        ctx.strokeStyle = '#ecfeff';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(gx - 3.5, gy - 3.5, 7, 7);
-      }
-    }
-
-    // Legal Bail Desks (Judge Court & Fatullah Thana — golden diamonds pulsing if active মামলা!)
-    const hasCases = this.wantedSystem.getActiveCases().length > 0;
-    for (const lv of this.world.legalVenues) {
-      const lx = toX(lv.x);
-      const ly = toY(lv.z);
-      if (lx >= 4 && lx <= w - 4 && ly >= 4 && ly <= h - 4) {
-        ctx.save();
-        ctx.translate(lx, ly);
-        ctx.rotate(Math.PI / 4);
-        ctx.fillStyle = hasCases && Math.sin(this.elapsed * 8) > 0 ? '#fde047' : '#d97706';
-        ctx.fillRect(-3.2, -3.2, 6.4, 6.4);
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 0.9;
-        ctx.strokeRect(-3.2, -3.2, 6.4, 6.4);
-        ctx.restore();
-      }
-    }
-
-    // GTA-Style Flashing Red / Blue Wanted Search Zone + Police / RAB-11 / BGB Unit Blips!
-    const wSnap = this.wantedSystem.buildSnapshot();
-    if (wSnap.stars > 0) {
-      const redPhase = Math.sin(this.elapsed * 10) > 0;
-      const sx = toX(wSnap.searchCenterX);
-      const sy = toY(wSnap.searchCenterZ);
-      const sr = wSnap.searchRadius * scale;
-
-      ctx.save();
-      ctx.fillStyle = redPhase ? 'rgba(239, 68, 68, 0.22)' : 'rgba(59, 130, 246, 0.22)';
-      ctx.beginPath();
-      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.setLineDash([4, 3]);
-      ctx.strokeStyle = redPhase ? 'rgba(248, 113, 113, 0.9)' : 'rgba(96, 165, 250, 0.9)';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-      ctx.restore();
-
-      // Roadblock red X markers
-      ctx.strokeStyle = '#f97316';
-      ctx.lineWidth = 1.6;
-      for (const rb of this.wantedSystem.getRoadblockBlips()) {
-        const rx = toX(rb.x);
-        const ry = toY(rb.z);
-        if (rx < -4 || rx > w + 4 || ry < -4 || ry > h + 4) continue;
-        ctx.beginPath();
-        ctx.moveTo(rx - 3.5, ry - 3.5);
-        ctx.lineTo(rx + 3.5, ry + 3.5);
-        ctx.moveTo(rx + 3.5, ry - 3.5);
-        ctx.lineTo(rx - 3.5, ry + 3.5);
-        ctx.stroke();
-      }
-
-      // Flashing Police / RAB / BGB pursuit unit dots
-      const uBlips = this.wantedSystem.getUnitBlips();
-      for (let i = 0; i < uBlips.length; i++) {
-        const u = uBlips[i];
-        const ux = toX(u.x);
-        const uy = toY(u.z);
-        if (ux < 2 || ux > w - 2 || uy < 2 || uy > h - 2) continue;
-        const alt = (redPhase && i % 2 === 0) || (!redPhase && i % 2 === 1);
-        ctx.fillStyle =
-          u.tier === 'bgb'
-            ? alt
-              ? '#ef4444'
-              : '#fde047'
-            : alt
-            ? '#ef4444'
-            : '#3b82f6';
-        ctx.beginPath();
-        ctx.arc(ux, uy, u.tier === 'bgb' ? 4.1 : 3.4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = u.tier === 'rab' ? '#f59e0b' : '#ffffff';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-    }
-
-    // Camera view cone centered on player
-    const lookAngle = Math.atan2(-Math.cos(this.camYaw), -Math.sin(this.camYaw));
-    ctx.fillStyle = 'rgba(255, 240, 200, 0.14)';
+    // Subtle upward camera view cone centered on player
+    ctx.fillStyle = 'rgba(255, 245, 215, 0.13)';
     ctx.beginPath();
     ctx.moveTo(halfW, halfH);
-    ctx.arc(halfW, halfH, 26, lookAngle - 0.45, lookAngle + 0.45);
+    ctx.arc(halfW, halfH, 28, -Math.PI / 2 - 0.42, -Math.PI / 2 + 0.42);
     ctx.closePath();
     ctx.fill();
 
-    // Player heading arrow (local +Z world forward = (sin(yaw), cos(yaw)))
-    const headAngle = Math.atan2(Math.cos(this.facingYaw), Math.sin(this.facingYaw));
+    // Player heading arrow (rotated cleanly relative to radar heading)
+    const headAngle = Math.atan2(Math.cos(this.facingYaw), Math.sin(this.facingYaw)) + rot;
     ctx.save();
     ctx.translate(halfW, halfH);
     ctx.rotate(headAngle);
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.moveTo(5.8, 0);
-    ctx.lineTo(-3.6, -3.5);
-    ctx.lineTo(-2.0, 0);
-    ctx.lineTo(-3.6, 3.5);
+    ctx.moveTo(6.2, 0);
+    ctx.lineTo(-4.0, -3.9);
+    ctx.lineTo(-2.1, 0);
+    ctx.lineTo(-4.0, 3.9);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = '#14110f';
-    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = '#11100f';
+    ctx.lineWidth = 1.1;
     ctx.stroke();
+    ctx.restore();
+
+    ctx.restore(); // End circular clip
+
+    // Crisp outer GTA-style radar bezel ring (flashes red/blue while wanted!)
+    ctx.beginPath();
+    ctx.arc(halfW, halfH, radarR, 0, Math.PI * 2);
+    if (wSnap.stars > 0) {
+      ctx.strokeStyle = Math.sin(this.elapsed * 10) > 0 ? '#ef4444' : '#3b82f6';
+      ctx.lineWidth = 3.0;
+    } else {
+      ctx.strokeStyle = 'rgba(255, 232, 198, 0.52)';
+      ctx.lineWidth = 2.4;
+    }
+    ctx.stroke();
+
+    // Rotating 'N' North compass marker orbiting along the circular radar rim!
+    // World north is (0, -1); after rotating by +rot, screen vector is (sin(rot), -cos(rot)).
+    const nX = halfW + Math.sin(rot) * (radarR - 1);
+    const nY = halfH - Math.cos(rot) * (radarR - 1);
+    ctx.save();
+    ctx.fillStyle = '#0d0b0a';
+    ctx.beginPath();
+    ctx.arc(nX, nY, 8.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#f8f1e7';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+    ctx.fillStyle = '#fff5e4';
+    ctx.font = 'bold 9.5px ui-sans-serif, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('N', nX, nY + 0.5);
     ctx.restore();
   }
 
@@ -3836,7 +5955,6 @@ export class ShonarParaEngine {
     });
 
     this.texLib.disposeAll();
-    this.envTex.dispose();
     this.renderer.dispose();
     if (dom.parentNode === this.container) {
       this.container.removeChild(dom);

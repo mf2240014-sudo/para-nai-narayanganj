@@ -36,6 +36,27 @@ import type {
   MissionMusicStyle,
 } from './types';
 import { getBridgeElevation } from './world';
+import {
+  BRIDGE_KANCHPUR_Z,
+  HWY_ADAMJEE_Z,
+  HWY_BSCIC_Z,
+  HWY_FATULLAH_Z,
+  HWY_NAWAB_SALIMULLAH_X,
+  HWY_NORTH_EW_Z,
+  HWY_OLD_DHAKA_X,
+  SHITALAKSHYA_CENTER_X,
+  SHITALAKSHYA_MAX_X,
+  SHITALAKSHYA_MIN_X,
+} from './worldScale';
+
+// Rigid hub offsets matching worldScale.ts
+const PANAM_DX = 895;
+const JOL_DX = -240;
+const JOL_DZ = -760;
+const RIVER_X = SHITALAKSHYA_CENTER_X; // 450
+const RIVER_CLAMP_MIN = SHITALAKSHYA_MIN_X + 10; // 400
+const RIVER_CLAMP_MAX = SHITALAKSHYA_MAX_X - 10; // 500
+const RIVER_GOAL_Z = 220;
 
 export const MISSION_CATALOG: MissionDef[] = [
   {
@@ -47,7 +68,7 @@ export const MISSION_CATALOG: MissionDef[] = [
     upazila: 'sonargaon',
     category: 'Stealth & Getaway',
     briefing:
-      'Slip past armed patrols through Panam Nagar at night, recover the stolen Pala-era national artifact, and outrun interceptor SUVs across Shitalakshya Bridge.',
+      'Slip past armed patrols through Panam Nagar at night, recover the stolen Pala-era national artifact, and outrun interceptor SUVs across Langalband & Kanchpur Bridge (N1) down Link Road to Chashara.',
     rewardTaka: 3500,
     rewardRespect: 350,
     accentColor: '#f59e0b',
@@ -57,7 +78,7 @@ export const MISSION_CATALOG: MissionDef[] = [
       'Escape to Chashara Safehouse',
     ],
     forceNight: true,
-    startX: 195,
+    startX: 195 + PANAM_DX,
     startZ: -24,
   },
   {
@@ -69,7 +90,7 @@ export const MISSION_CATALOG: MissionDef[] = [
     upazila: 'bandar',
     category: 'Naval Combat & Escort',
     briefing:
-      'Command an armored patrol speedboat on the Shitalakshya River. Ram or blast hostile raider boats with your tactical water-cannon and escort the VIP yacht to harbor.',
+      'Command an armored patrol speedboat on the wide Shitalakshya River. Ram or blast hostile raider boats with your tactical water-cannon and escort the VIP yacht to Bandar Harbor.',
     rewardTaka: 4000,
     rewardRespect: 400,
     accentColor: '#38bdf8',
@@ -78,7 +99,7 @@ export const MISSION_CATALOG: MissionDef[] = [
       'Neutralize ambush raiders',
       'Escort VIP yacht to Bandar Harbor',
     ],
-    startX: 103,
+    startX: RIVER_X,
     startZ: -32,
   },
   {
@@ -90,17 +111,17 @@ export const MISSION_CATALOG: MissionDef[] = [
     upazila: 'rupganj',
     category: 'Underground Supercar Race',
     briefing:
-      'Blast from Kanchan Bridge down the Rupganj 4-lane expressway through Fatullah Stadium drift corners to Chashara Roundabout. Use Shift nitro boosts to beat 3 rival supercars.',
+      'Blast from Kanchan Bridge down the 6-lane Rupganj Expressway & Link Road through Fatullah Stadium & Panchabati drift corners to Chashara Roundabout. Use Shift nitro boosts to beat 3 rival supercars.',
     rewardTaka: 5000,
     rewardRespect: 500,
     accentColor: '#ef4444',
     stages: [
       'Cross Kanchan North Bridge',
-      'Tear down Rupganj Expressway',
+      'Tear down Rupganj Expy & Link Road',
       'Clear Fatullah Drift Loop & finish at Chashara',
     ],
-    startX: 150,
-    startZ: -178,
+    startX: 540,
+    startZ: HWY_NORTH_EW_Z,
   },
   {
     id: 'adamjee_convoy',
@@ -111,17 +132,17 @@ export const MISSION_CATALOG: MissionDef[] = [
     upazila: 'sadar',
     category: 'Armored Escort',
     briefing:
-      'Shield an armored City Bank convoy traveling from Adamjee EPZ to Chashara City Bank. Block, ram, and EMP-disable ambushing SUVs before the truck armor fails.',
+      'Shield an armored City Bank convoy traveling from Adamjee EPZ down Nawab Salimullah & Shaesta Khan Road past Hajiganj Fort to Chashara City Bank. Block, ram, and EMP-disable ambushing SUVs before armor fails.',
     rewardTaka: 4500,
     rewardRespect: 450,
     accentColor: '#10b981',
     stages: [
       'Escort convoy out of Adamjee EPZ',
-      'Fend off highway ambush SUVs',
+      'Fend off Hajiganj ambush SUVs',
       'Deliver vault safely to City Bank',
     ],
-    startX: 18,
-    startZ: 174,
+    startX: 312,
+    startZ: HWY_ADAMJEE_Z,
   },
   {
     id: 'jolshiri_extraction',
@@ -142,8 +163,8 @@ export const MISSION_CATALOG: MissionDef[] = [
       'Fly skyline waypoints & land at Safehouse',
     ],
     forceNight: true,
-    startX: -88,
-    startZ: -186,
+    startX: -88 + JOL_DX,
+    startZ: -186 + JOL_DZ,
   },
 ];
 
@@ -259,37 +280,48 @@ export interface CinematicCamOverride {
 }
 
 const RACE_GATES: RaceGateDef[] = [
-  { x: 132, z: -178, yaw: Math.PI / 2 },
-  { x: 103, z: -178, yaw: Math.PI / 2 },
-  { x: 60, z: -178, yaw: Math.PI / 2 },
-  { x: 16, z: -178, yaw: Math.PI / 2, isDrift: true },
-  { x: 0, z: -146, yaw: 0 },
-  { x: 0, z: -102, yaw: 0 },
-  { x: 0, z: -54, yaw: 0 },
-  { x: 16, z: -8, yaw: 0.35, isDrift: true },
-  { x: 0, z: 42, yaw: 0 },
-  { x: 0, z: 88, yaw: 0 },
-  { x: -18, z: 128, yaw: 0.7, isDrift: true },
-  { x: 4, z: 144, yaw: Math.PI / 2, isDrift: true },
-  { x: 8, z: 82, yaw: 0 },
-  { x: 0, z: 20, yaw: 0, isFinish: true },
+  { x: 515, z: HWY_NORTH_EW_Z, yaw: Math.PI / 2 },
+  { x: 450, z: HWY_NORTH_EW_Z, yaw: Math.PI / 2 },
+  { x: 260, z: HWY_NORTH_EW_Z, yaw: Math.PI / 2 },
+  { x: 40, z: HWY_NORTH_EW_Z, yaw: Math.PI / 2, isDrift: true },
+  { x: 0, z: -760, yaw: 0 },
+  { x: 0, z: BRIDGE_KANCHPUR_Z, yaw: 0 },
+  { x: 0, z: -380, yaw: 0 },
+  { x: 0, z: -210, yaw: 0 },
+  { x: 0, z: -55, yaw: 0, isDrift: true },
+  { x: -135, z: 0, yaw: Math.PI / 2 },
+  { x: -245, z: 0, yaw: Math.PI / 2, isDrift: true },
+  { x: HWY_OLD_DHAKA_X, z: HWY_FATULLAH_Z, yaw: 0, isDrift: true },
+  { x: HWY_OLD_DHAKA_X, z: 96, yaw: 0 },
+  { x: HWY_OLD_DHAKA_X, z: HWY_BSCIC_Z, yaw: 0.7, isDrift: true },
+  { x: -135, z: HWY_BSCIC_Z, yaw: Math.PI / 2 },
+  { x: 0, z: 140, yaw: 0 },
+  { x: 0, z: 24, yaw: 0, isFinish: true },
 ];
 
 const NITRO_PAD_COORDS: Array<{ x: number; z: number; yaw: number }> = [
-  { x: 112, z: -178, yaw: Math.PI / 2 },
-  { x: 0, z: -124, yaw: 0 },
-  { x: 0, z: -76, yaw: 0 },
-  { x: 0, z: 66, yaw: 0 },
-  { x: 8, z: 110, yaw: 0 },
-  { x: 4, z: 52, yaw: 0 },
+  { x: 482, z: HWY_NORTH_EW_Z, yaw: Math.PI / 2 },
+  { x: 340, z: HWY_NORTH_EW_Z, yaw: Math.PI / 2 },
+  { x: 140, z: HWY_NORTH_EW_Z, yaw: Math.PI / 2 },
+  { x: 0, z: -840, yaw: 0 },
+  { x: 0, z: -655, yaw: 0 },
+  { x: 0, z: -465, yaw: 0 },
+  { x: 0, z: -290, yaw: 0 },
+  { x: -75, z: 0, yaw: Math.PI / 2 },
+  { x: -195, z: 0, yaw: Math.PI / 2 },
+  { x: HWY_OLD_DHAKA_X, z: 45, yaw: 0 },
+  { x: -200, z: HWY_BSCIC_Z, yaw: Math.PI / 2 },
+  { x: 0, z: 180, yaw: 0 },
 ];
 
 const CONVOY_ROUTE: Array<{ x: number; z: number }> = [
-  { x: 30, z: 178 },
-  { x: 0, z: 178 },
-  { x: 0, z: 128 },
-  { x: 0, z: 76 },
-  { x: 0, z: 32 },
+  { x: 322, z: HWY_ADAMJEE_Z },
+  { x: HWY_NAWAB_SALIMULLAH_X, z: HWY_ADAMJEE_Z },
+  { x: HWY_NAWAB_SALIMULLAH_X, z: -260 },
+  { x: HWY_NAWAB_SALIMULLAH_X, z: -126 },
+  { x: HWY_NAWAB_SALIMULLAH_X, z: 0 },
+  { x: 140, z: 0 },
+  { x: 58, z: 0 },
   { x: -16, z: 16 },
 ];
 
@@ -385,6 +417,10 @@ export class MissionManager {
 
   getCompletedIds(): MissionId[] {
     return Array.from(this.completed);
+  }
+
+  setCompletedIds(ids: MissionId[]): void {
+    this.completed = new Set(ids);
   }
 
   isActive(): boolean {
@@ -507,7 +543,7 @@ export class MissionManager {
     // Safely place player on solid land if exiting mid-river or mid-air
     if (prevMode === 'armored_boat') {
       this.host.setDriveModeSilent('foot');
-      this.host.setPlayerPose(136, 0.08, 68, -Math.PI / 2, true);
+      this.host.setPlayerPose(522, 0.08, 68, -Math.PI / 2, true);
     } else if (prevMode === 'helicopter' || this.host.getPlayerPos().y > 8) {
       this.host.setDriveModeSilent('foot');
       this.host.setPlayerPose(12.2, 0.16, 21.6, 2.38, true);
@@ -545,7 +581,7 @@ export class MissionManager {
 
     if (prevMode === 'armored_boat') {
       this.host.setDriveModeSilent('foot');
-      this.host.setPlayerPose(138, 0.08, 128, -Math.PI / 2, true);
+      this.host.setPlayerPose(522, 0.08, 128, -Math.PI / 2, true);
     } else if (prevMode === 'helicopter') {
       this.host.setDriveModeSilent('foot');
       this.host.setPlayerPose(40, 0.08, -14, Math.PI, true);
@@ -584,7 +620,7 @@ export class MissionManager {
 
     if (prevMode === 'armored_boat') {
       this.host.setDriveModeSilent('foot');
-      this.host.setPlayerPose(136, 0.08, 68, -Math.PI / 2, true);
+      this.host.setPlayerPose(522, 0.08, 68, -Math.PI / 2, true);
     } else if (prevMode === 'helicopter' || this.host.getPlayerPos().y > 8) {
       this.host.setDriveModeSilent('foot');
       this.host.setPlayerPose(12.2, 0.16, 21.6, 2.38, true);
@@ -611,16 +647,16 @@ export class MissionManager {
 
     // Player starts at west entrance of Panam Nagar cobblestone corridor
     this.host.setDriveModeSilent('foot');
-    this.host.setPlayerPose(194, 0.06, -24, Math.PI / 2, true);
-    this.cinFocus.set(228, 3.5, -24);
+    this.host.setPlayerPose(194 + PANAM_DX, 0.06, -24, Math.PI / 2, true);
+    this.cinFocus.set(228 + PANAM_DX, 3.5, -24);
 
     // Subtle stone cover crates along edges so player can duck around flashlight cones
-    const coverMat = new THREE.MeshStandardMaterial({ color: 0x4b3f35, roughness: 0.85 });
+    const coverMat = new THREE.MeshLambertMaterial({ color: 0x4b3f35 });
     for (const [cx, cz] of [
-      [204, -27.2],
-      [216, -20.8],
-      [229, -27.2],
-      [242, -20.8],
+      [204 + PANAM_DX, -27.2],
+      [216 + PANAM_DX, -20.8],
+      [229 + PANAM_DX, -27.2],
+      [242 + PANAM_DX, -20.8],
     ] as const) {
       const box = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.35, 1.6), coverMat);
       box.position.set(cx, 0.68, cz);
@@ -629,10 +665,10 @@ export class MissionManager {
 
     // 4 patrolling security guards sweeping the historic brick street
     const guardSpecs = [
-      { ax: 210, az: -27.5, bx: 210, bz: -20.5, speed: 2.3, t: 0.15, range: 10.5 },
-      { ax: 223, az: -20.5, bx: 223, bz: -27.5, speed: 2.5, t: 0.55, range: 10.5 },
-      { ax: 236, az: -27.5, bx: 236, bz: -20.5, speed: 2.4, t: 0.25, range: 10.5 },
-      { ax: 247, az: -20.8, bx: 247, bz: -27.2, speed: 2.6, t: 0.7, range: 9.8 },
+      { ax: 210 + PANAM_DX, az: -27.5, bx: 210 + PANAM_DX, bz: -20.5, speed: 2.3, t: 0.15, range: 10.5 },
+      { ax: 223 + PANAM_DX, az: -20.5, bx: 223 + PANAM_DX, bz: -27.5, speed: 2.5, t: 0.55, range: 10.5 },
+      { ax: 236 + PANAM_DX, az: -27.5, bx: 236 + PANAM_DX, bz: -20.5, speed: 2.4, t: 0.25, range: 10.5 },
+      { ax: 247 + PANAM_DX, az: -20.8, bx: 247 + PANAM_DX, bz: -27.2, speed: 2.6, t: 0.7, range: 9.8 },
     ];
     for (const s of guardSpecs) {
       const rig = createStealthGuard(s.range, 0.42);
@@ -657,12 +693,12 @@ export class MissionManager {
 
     // Glowing Royal National Artifact on ornate marble display case at east end
     this.artifactObj = createNationalArtifact();
-    this.artifactObj.group.position.set(255, 0.05, -24);
+    this.artifactObj.group.position.set(255 + PANAM_DX, 0.05, -24);
     this.missionGroup.add(this.artifactObj.group);
 
-    // Parked getaway supercar waiting outside on main Sonargaon Highway
+    // Parked getaway supercar waiting outside on 6-lane Dhaka–Chattogram Highway (N1)
     this.getawayCarObj = createSupercar(this.host.shadowTex, 0xdc2626, 0x111317);
-    this.getawayCarObj.group.position.set(194, 0.04, -3.5);
+    this.getawayCarObj.group.position.set(194 + PANAM_DX, 0.04, -5.5);
     this.getawayCarObj.group.rotation.y = -Math.PI / 2;
     this.getawayCarObj.group.visible = false;
     this.missionGroup.add(this.getawayCarObj.group);
@@ -677,27 +713,27 @@ export class MissionManager {
   private setupRiverRescue(): void {
     this.setMusic('action');
     this.vipHp = 100;
-    this.vipZ = -58;
+    this.vipZ = -70;
     this.riverWave2Spawned = false;
-    this.timerLeft = 140;
+    this.timerLeft = 160;
 
     this.host.setDriveModeSilent('armored_boat');
-    this.host.setPlayerPose(103, -1.15, -34, 0, true);
-    this.cinFocus.set(103, 1.8, -42);
+    this.host.setPlayerPose(RIVER_X, -1.15, -36, 0, true);
+    this.cinFocus.set(RIVER_X, 1.8, -48);
 
-    // Luxury VIP Yacht cruising south toward Bandar Harbor
+    // Luxury VIP Yacht cruising south toward Bandar Harbor along 120m-wide Shitalakshya
     this.vipYacht = createVipYacht();
-    this.vipYacht.group.position.set(103, -1.15, this.vipZ);
+    this.vipYacht.group.position.set(RIVER_X, -1.15, this.vipZ);
     this.missionGroup.add(this.vipYacht.group);
 
     // Glowing Bandar Harbor extraction zone
-    this.targetBeacon = createMissionBeacon(0x10b981, 10.5, 34);
-    this.targetBeacon.position.set(103, -1.0, 146);
+    this.targetBeacon = createMissionBeacon(0x10b981, 13.5, 38);
+    this.targetBeacon.position.set(RIVER_X, -1.0, RIVER_GOAL_Z);
     this.missionGroup.add(this.targetBeacon);
 
     // Spawn Wave 1 (2 hostile raider boats)
-    this.spawnHostileBoat(90, 14, -9.5);
-    this.spawnHostileBoat(116, 26, 9.5);
+    this.spawnHostileBoat(RIVER_X - 24, 18, -14.5);
+    this.spawnHostileBoat(RIVER_X + 24, 34, 14.5);
   }
 
   private spawnHostileBoat(x: number, z: number, sideOffset: number): void {
@@ -707,7 +743,7 @@ export class MissionManager {
 
     const lineGeo = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(x, 0.6, z),
-      new THREE.Vector3(103, 1.4, this.vipZ),
+      new THREE.Vector3(RIVER_X, 1.4, this.vipZ),
     ]);
     const lineMat = new THREE.LineBasicMaterial({
       color: 0xff2b2b,
@@ -733,26 +769,26 @@ export class MissionManager {
     this.setMusic('race');
     this.playerGateIdx = 0;
     this.raceElapsed = 0;
-    this.timerLeft = 115;
+    this.timerLeft = 185;
 
     this.host.setDriveModeSilent('supercar');
     this.host.grantNitro(100);
-    // Pole grid back-right near Kanchan North Bridge facing West
-    this.host.setPlayerPose(154, 0.05, -176, -Math.PI / 2, true);
-    this.cinFocus.set(142, 2.2, -178);
+    // Pole grid near Kanchan North Bridge East Approach facing West
+    this.host.setPlayerPose(548, 0.05, HWY_NORTH_EW_Z + 2.5, -Math.PI / 2, true);
+    this.cinFocus.set(532, 2.2, HWY_NORTH_EW_Z);
 
-    // Build all 14 glowing neon Race & Drift Checkpoints
+    // Build all glowing neon Race & Drift Checkpoints
     this.raceGateMeshes = RACE_GATES.map((g, i) => {
       const gate = createRaceGate(Boolean(g.isDrift), Boolean(g.isFinish));
       const bY = getBridgeElevation(this.host.bridges, g.x, g.z);
       gate.group.position.set(g.x, bY !== null ? bY : 0.03, g.z);
       gate.group.rotation.y = g.yaw;
-      gate.group.visible = i <= 2;
+      gate.group.visible = i <= 3;
       this.missionGroup.add(gate.group);
       return gate;
     });
 
-    // Place 6 glowing cyan Nitro Boost Pads along the highway
+    // Place glowing cyan Nitro Boost Pads along the multi-lane highways
     this.nitroPads = NITRO_PAD_COORDS.map((p) => {
       const mesh = createNitroPad();
       const bY = getBridgeElevation(this.host.bridges, p.x, p.z);
@@ -764,9 +800,9 @@ export class MissionManager {
 
     // Spawn 3 Rival AI GT Supercars!
     const rivalSpecs = [
-      { hex: 0x10b981, x: 147, z: -180.5, lane: -3.2, maxSpeed: 34.5 },
-      { hex: 0x3b82f6, x: 149, z: -175.8, lane: 3.1, maxSpeed: 32.8 },
-      { hex: 0xfacc15, x: 153, z: -180.5, lane: -0.4, maxSpeed: 31.2 },
+      { hex: 0x10b981, x: 540, z: HWY_NORTH_EW_Z - 3.0, lane: -3.4, maxSpeed: 48.0 },
+      { hex: 0x3b82f6, x: 542, z: HWY_NORTH_EW_Z + 2.8, lane: 3.4, maxSpeed: 45.8 },
+      { hex: 0xfacc15, x: 546, z: HWY_NORTH_EW_Z - 3.0, lane: -0.4, maxSpeed: 43.6 },
     ];
     for (const r of rivalSpecs) {
       const rig = createSupercar(this.host.shadowTex, r.hex, 0x0f172a);
@@ -794,17 +830,17 @@ export class MissionManager {
     this.convoySeg = 0;
     this.convoyT = 0;
     this.convoyWavesSpawned = 0;
-    this.timerLeft = 150;
+    this.timerLeft = 210;
 
-    // Player in high-torque Interceptor GT Car beside the convoy at Adamjee EPZ
+    // Player in high-torque Interceptor GT Car beside the convoy at Adamjee EPZ (Nawab Salimullah Rd)
     this.host.setDriveModeSilent('supercar');
     this.host.grantNitro(100);
-    this.host.setPlayerPose(18, 0.05, 174, -Math.PI / 2, true);
-    this.cinFocus.set(24, 2.5, 177);
+    this.host.setPlayerPose(306, 0.05, HWY_ADAMJEE_Z - 4, -Math.PI / 2, true);
+    this.cinFocus.set(318, 2.5, HWY_ADAMJEE_Z);
 
     // Armored City Bank Convoy Truck
     this.bankTruck = createArmoredBankTruck(this.host.shadowTex);
-    this.bankTruck.group.position.set(30, 0.04, 178);
+    this.bankTruck.group.position.set(322, 0.04, HWY_ADAMJEE_Z);
     this.bankTruck.group.rotation.y = -Math.PI / 2;
     this.missionGroup.add(this.bankTruck.group);
 
@@ -814,16 +850,23 @@ export class MissionManager {
     this.missionGroup.add(this.targetBeacon);
 
     const bankSignTex = createBannerSignTexture('CITY BANK VAULT', 'CONVOY DROP ZONE', '#0f2922', '#4ade80');
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(10, 2.5),
-      new THREE.MeshBasicMaterial({ map: bankSignTex, side: THREE.DoubleSide })
-    );
+    const bankSignMat = new THREE.MeshBasicMaterial({ map: bankSignTex, side: THREE.FrontSide });
+    const sign = new THREE.Group();
+    const sFrame = new THREE.Mesh(new THREE.BoxGeometry(10.16, 2.64, 0.18), new THREE.MeshLambertMaterial({ color: 0x0f2922 }));
+    sign.add(sFrame);
+    const sF = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.5), bankSignMat);
+    sF.position.z = 0.1;
+    sign.add(sF);
+    const sB = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.5), bankSignMat);
+    sB.position.z = -0.1;
+    sB.rotation.y = Math.PI;
+    sign.add(sB);
     sign.position.set(-16, 7.5, 16);
     this.missionGroup.add(sign);
 
-    // Initial wave of 2 hostile ambush SUVs converging from west highway!
-    this.spawnAmbushSUV(-12, 172, 16.5);
-    this.spawnAmbushSUV(-2, 152, 17.5);
+    // Initial wave of 2 hostile ambush SUVs near Siddhirganj / Adamjee!
+    this.spawnAmbushSUV(278, -382, 24.5);
+    this.spawnAmbushSUV(296, -320, 25.5);
     this.convoyWavesSpawned = 1;
   }
 
@@ -847,10 +890,10 @@ export class MissionManager {
 
   private setupJolshiriExtraction(): void {
     this.setMusic('stealth');
-    this.timerLeft = 180;
+    this.timerLeft = 220;
     this.nextSkyRingIdx = 0;
 
-    // 1. Towering Jolshiri Sky Tower Helipad in Rupganj (-88, -198, height 22)
+    // 1. Towering Jolshiri Sky Tower Helipad in Rupganj (-328, -958, height 22)
     const jTower = createHelipadTower(
       28,
       30,
@@ -862,7 +905,7 @@ export class MissionManager {
       -1,
       true
     );
-    jTower.position.set(-88, 0, -198);
+    jTower.position.set(-88 + JOL_DX, 0, -198 + JOL_DZ);
     this.missionGroup.add(jTower);
 
     // 2. Player Safehouse Rooftop Helipad near Sheikh Russell Park (56, -56, height 12)
@@ -882,20 +925,20 @@ export class MissionManager {
 
     // Register elevated rooftop walkable slabs
     this.activeDecks = [
-      { minX: -102, maxX: -74, minZ: -213, maxZ: -183, height: 22.25 },
+      { minX: -102 + JOL_DX, maxX: -74 + JOL_DX, minZ: -213 + JOL_DZ, maxZ: -183 + JOL_DZ, height: 22.25 },
       { minX: 44, maxX: 68, minZ: -68, maxZ: -44, height: 12.25 },
     ];
 
     // Spawn player on foot on south perimeter of Jolshiri rooftop
     this.host.setDriveModeSilent('foot');
-    this.host.setPlayerPose(-92, 22.25, -186, Math.PI, true);
-    this.cinFocus.set(-86, 25, -198);
+    this.host.setPlayerPose(-92 + JOL_DX, 22.25, -186 + JOL_DZ, Math.PI, true);
+    this.cinFocus.set(-86 + JOL_DX, 25, -198 + JOL_DZ);
 
     // 3 patrolling rooftop security guards
     const gSpecs = [
-      { ax: -97, az: -193, bx: -81, bz: -193, speed: 2.3, t: 0.7, range: 9.2 },
-      { ax: -82, az: -201, bx: -97, bz: -201, speed: 2.5, t: 0.25, range: 9.2 },
-      { ax: -92, az: -208, bx: -80, bz: -208, speed: 2.2, t: 0.5, range: 8.6 },
+      { ax: -97 + JOL_DX, az: -193 + JOL_DZ, bx: -81 + JOL_DX, bz: -193 + JOL_DZ, speed: 2.3, t: 0.7, range: 9.2 },
+      { ax: -82 + JOL_DX, az: -201 + JOL_DZ, bx: -97 + JOL_DX, bz: -201 + JOL_DZ, speed: 2.5, t: 0.25, range: 9.2 },
+      { ax: -92 + JOL_DX, az: -208 + JOL_DZ, bx: -80 + JOL_DX, bz: -208 + JOL_DZ, speed: 2.2, t: 0.5, range: 8.6 },
     ];
     for (const s of gSpecs) {
       const rig = createStealthGuard(s.range, 0.42);
@@ -920,22 +963,22 @@ export class MissionManager {
 
     // Glowing Encrypted Data Server Terminal on NW rooftop
     this.dataCoreObj = createEncryptedDataCore();
-    this.dataCoreObj.group.position.set(-96, 22.25, -207);
+    this.dataCoreObj.group.position.set(-96 + JOL_DX, 22.25, -207 + JOL_DZ);
     this.missionGroup.add(this.dataCoreObj.group);
 
     // Parked Extraction Helicopter idling on the yellow 'H' pad
     this.parkedHeliObj = createExtractionHelicopter();
-    this.parkedHeliObj.group.position.set(-82.5, 22.25, -199);
+    this.parkedHeliObj.group.position.set(-82.5 + JOL_DX, 22.25, -199 + JOL_DZ);
     this.parkedHeliObj.group.rotation.y = Math.PI * 0.68;
     this.missionGroup.add(this.parkedHeliObj.group);
 
-    // 5 glowing golden skyline extraction rings (revealed once airborne!)
+    // 5 glowing golden skyline extraction rings sweeping over Rupganj & Shitalakshya skyline!
     const ringDefs = [
-      { x: -16, y: 34, z: -172, yaw: 1.05 },
-      { x: 78, y: 38, z: -134, yaw: 0.8 },
-      { x: 103, y: 36, z: -48, yaw: 0.05 },
-      { x: 20, y: 32, z: -6, yaw: -1.1 },
-      { x: 40, y: 24, z: -36, yaw: -0.6 },
+      { x: -175, y: 40, z: -790, yaw: 0.9 },
+      { x: 0, y: 44, z: -590, yaw: 0.6 },
+      { x: 185, y: 42, z: -380, yaw: 0.4 },
+      { x: 240, y: 36, z: -170, yaw: -0.35 },
+      { x: 115, y: 26, z: -75, yaw: -1.1 },
     ];
     this.skyRings = ringDefs.map((rd) => {
       const mesh = createSkyRing(0xfbbf24);
@@ -962,22 +1005,22 @@ export class MissionManager {
     const p = this.host.getPlayerPos();
 
     if (this.activeDef.id === 'panam_heist') {
-      if (this.phase === 0 && Math.hypot(p.x - 255, p.z - -24) <= 4.8) {
+      if (this.phase === 0 && Math.hypot(p.x - (255 + PANAM_DX), p.z - -24) <= 4.8) {
         this.grabPanamArtifact();
         return true;
       }
-      if (this.phase === 1 && Math.hypot(p.x - 194, p.z - -3.5) <= 6.2) {
+      if (this.phase === 1 && Math.hypot(p.x - (194 + PANAM_DX), p.z - -5.5) <= 6.8) {
         this.enterPanamGetaway();
         return true;
       }
     }
 
     if (this.activeDef.id === 'jolshiri_extraction') {
-      if (this.phase === 0 && Math.hypot(p.x - -96, p.z - -207) <= 4.8) {
+      if (this.phase === 0 && Math.hypot(p.x - (-96 + JOL_DX), p.z - (-207 + JOL_DZ)) <= 4.8) {
         this.grabJolshiriData();
         return true;
       }
-      if (this.phase === 1 && Math.hypot(p.x - -82.5, p.z - -199) <= 7.2) {
+      if (this.phase === 1 && Math.hypot(p.x - (-82.5 + JOL_DX), p.z - (-199 + JOL_DZ)) <= 7.2) {
         this.boardExtractionHeli();
         return true;
       }
@@ -1060,7 +1103,7 @@ export class MissionManager {
       this.pulseRingMesh.geometry.dispose();
       (this.pulseRingMesh.material as THREE.Material).dispose();
     }
-    const geo = new THREE.RingGeometry(0.7, 1.0, 28);
+    const geo = new THREE.RingGeometry(0.7, 1.0, 12);
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({
       color: colorHex,
@@ -1082,7 +1125,7 @@ export class MissionManager {
     this.phase = 1;
     this.stealthAlert = 0;
     this.setMusic('action');
-    this.timerLeft = 95;
+    this.timerLeft = 175;
     if (this.artifactObj) this.artifactObj.group.visible = false;
     if (this.getawayCarObj) this.getawayCarObj.group.visible = true;
 
@@ -1093,11 +1136,11 @@ export class MissionManager {
       g.rig.alertDot.emissive.setHex(0xff0000);
     }
 
-    this.host.spawnBurst(255, 2.2, -24, 0xffd700, 20);
+    this.host.spawnBurst(255 + PANAM_DX, 2.2, -24, 0xffd700, 20);
     this.host.audio.playCollect(3);
     this.host.audio.playAlarmAlert();
     triggerHaptic([24, 30, 40]);
-    this.host.emitToast('Artifact Secured!', 'Sprint to the getaway supercar on the highway', 'gold');
+    this.host.emitToast('Artifact Secured!', 'Sprint to the getaway supercar on Langalband Rd', 'gold');
   }
 
   private enterPanamGetaway(): void {
@@ -1107,17 +1150,18 @@ export class MissionManager {
 
     this.host.setDriveModeSilent('supercar');
     this.host.grantNitro(100);
-    this.host.setPlayerPose(194, 0.05, -2.5, -Math.PI / 2, true);
+    this.host.setPlayerPose(194 + PANAM_DX, 0.05, -4.5, -Math.PI / 2, true);
     this.host.audio.playNitroBoost();
     triggerHaptic(28);
 
-    // Spawn 2 pursuing black interceptor SUVs!
-    this.spawnAmbushSUV(218, 2.5, 25.5);
-    this.spawnAmbushSUV(154, -2.5, 23.0);
+    // Spawn pursuing black interceptor SUVs along Langalband Bridge & Kanchpur Bridge (N1)!
+    this.spawnAmbushSUV(1115, 4.5, 34.5);
+    this.spawnAmbushSUV(820, -4.5, 32.0);
+    this.spawnAmbushSUV(555, BRIDGE_KANCHPUR_Z + 4, 31.0);
 
     this.host.emitToast(
       'Police Lockdown!',
-      'Blast West across Shitalakshya Bridge to Chashara Safehouse',
+      'Cross Langalband → North to Kanchpur Bridge (N1) → Link Rd to Chashara',
       'crimson'
     );
   }
@@ -1131,7 +1175,7 @@ export class MissionManager {
       g.rig.coneMat.color.setHex(0xef4444);
       g.rig.alertDot.emissive.setHex(0xff0000);
     }
-    this.host.spawnBurst(-96, 24.2, -207, 0x38bdf8, 18);
+    this.host.spawnBurst(-96 + JOL_DX, 24.2, -207 + JOL_DZ, 0x38bdf8, 18);
     this.host.audio.playCollect(3);
     this.host.audio.playAlarmAlert();
     triggerHaptic([20, 25, 35]);
@@ -1148,7 +1192,7 @@ export class MissionManager {
     if (this.targetBeacon) this.targetBeacon.visible = true;
 
     this.host.setDriveModeSilent('helicopter');
-    this.host.setPlayerPose(-82.5, 25.5, -199, Math.PI * 0.68, true);
+    this.host.setPlayerPose(-82.5 + JOL_DX, 25.5, -199 + JOL_DZ, Math.PI * 0.68, true);
     triggerHaptic(32);
     this.host.emitToast(
       'Airborne! Extraction Active',
@@ -1355,8 +1399,8 @@ export class MissionManager {
     }
 
     if (this.phase === 0) {
-      const dist = Math.hypot(p.x - 255, p.z - -24);
-      this.blips.push({ x: 255, z: -24, kind: 'objective', color: '#ffd24c', isPrimary: true });
+      const dist = Math.hypot(p.x - (255 + PANAM_DX), p.z - -24);
+      this.blips.push({ x: 255 + PANAM_DX, z: -24, kind: 'objective', color: '#ffd24c', isPrimary: true });
       if (dist <= 2.4) {
         this.grabPanamArtifact();
       } else if (dist <= 5.2) {
@@ -1367,11 +1411,11 @@ export class MissionManager {
         };
       }
     } else if (this.phase === 1) {
-      const dist = Math.hypot(p.x - 194, p.z - -3.5);
-      this.blips.push({ x: 194, z: -3.5, kind: 'vehicle', color: '#ef4444', isPrimary: true });
-      if (dist <= 3.6) {
+      const dist = Math.hypot(p.x - (194 + PANAM_DX), p.z - -5.5);
+      this.blips.push({ x: 194 + PANAM_DX, z: -5.5, kind: 'vehicle', color: '#ef4444', isPrimary: true });
+      if (dist <= 3.8) {
         this.enterPanamGetaway();
-      } else if (dist <= 6.8) {
+      } else if (dist <= 7.2) {
         this.activePrompt = {
           action: 'mission_interact',
           label: 'Press E · Enter Getaway Supercar',
@@ -1382,6 +1426,10 @@ export class MissionManager {
       // Animate pursuing interceptor SUVs trying to stop player
       this.updateAmbushEntities(dt, p.x, p.z, false);
 
+      // Guide player over Kanchpur Bridge (N1) while still east of Shitalakshya
+      if (p.x > 505) {
+        this.blips.push({ x: SHITALAKSHYA_CENTER_X, z: BRIDGE_KANCHPUR_Z, kind: 'gate', color: '#38bdf8' });
+      }
       this.blips.push({ x: 16, z: 18, kind: 'objective', color: '#4ade80', isPrimary: true });
       if (this.targetBeacon) {
         this.targetBeacon.rotation.y += dt * 1.5;
@@ -1404,19 +1452,19 @@ export class MissionManager {
 
     // VIP Yacht advances steadily south along Shitalakshya (slows gently if attacked)
     const aliveHostiles = this.hostileBoats.filter((h) => h.alive);
-    const yachtSpeed = aliveHostiles.length > 0 ? 3.8 : 9.6;
-    this.vipZ = Math.min(146, this.vipZ + yachtSpeed * dt);
+    const yachtSpeed = aliveHostiles.length > 0 ? 4.8 : 13.5;
+    this.vipZ = Math.min(RIVER_GOAL_Z, this.vipZ + yachtSpeed * dt);
     const bob = Math.sin(this.elapsed * 2.2) * 0.1;
-    this.vipYacht.group.position.set(103, -1.15 + bob, this.vipZ);
+    this.vipYacht.group.position.set(RIVER_X, -1.15 + bob, this.vipZ);
     this.vipYacht.radar.rotation.y += dt * 2.8;
     updateHealthBarVisual(this.vipYacht.healthBar, this.vipHp, 100, this.host.camera, true);
 
-    // Spawn Wave 2 when yacht passes south of main bridge (z > 24)
-    if (!this.riverWave2Spawned && this.vipZ > 24) {
+    // Spawn Wave 2 when yacht passes south of main bridge (z > 44)
+    if (!this.riverWave2Spawned && this.vipZ > 44) {
       this.riverWave2Spawned = true;
       this.phase = 1;
-      this.spawnHostileBoat(89, this.vipZ + 52, -10.5);
-      this.spawnHostileBoat(117, this.vipZ + 62, 10.5);
+      this.spawnHostileBoat(RIVER_X - 28, this.vipZ + 66, -16.5);
+      this.spawnHostileBoat(RIVER_X + 28, this.vipZ + 78, 16.5);
       this.host.audio.playAlarmAlert();
       this.host.emitToast('Wave 2 Raiders Inbound!', 'Press Space for water-cannon or ram them!', 'crimson');
     }
@@ -1432,7 +1480,7 @@ export class MissionManager {
 
       const hx = hb.group.position.x;
       const hz = hb.group.position.z;
-      const goalX = THREE.MathUtils.clamp(103 + hb.sideOffset, 83, 123);
+      const goalX = THREE.MathUtils.clamp(RIVER_X + hb.sideOffset, RIVER_CLAMP_MIN, RIVER_CLAMP_MAX);
       const goalZ = this.vipZ + 6;
       const dx = goalX - hx;
       const dz = goalZ - hz;
@@ -1440,24 +1488,24 @@ export class MissionManager {
 
       if (dist > 3.5) {
         const move = Math.min(dist, hb.speed * dt);
-        hb.group.position.x = THREE.MathUtils.clamp(hx + (dx / dist) * move, 82, 124);
+        hb.group.position.x = THREE.MathUtils.clamp(hx + (dx / dist) * move, RIVER_CLAMP_MIN, RIVER_CLAMP_MAX);
         hb.group.position.z = hz + (dz / dist) * move;
         hb.group.rotation.y = Math.atan2(dx, dz);
       } else {
-        hb.group.rotation.y = Math.atan2(103 - hx, this.vipZ - hz);
+        hb.group.rotation.y = Math.atan2(RIVER_X - hx, this.vipZ - hz);
       }
       hb.group.position.y = -1.15 + Math.sin(this.elapsed * 4 + hb.sideOffset) * 0.08;
       hb.beaconMat.emissiveIntensity = Math.sin(this.elapsed * 14) > 0 ? 3.8 : 0.4;
       updateHealthBarVisual(hb.healthBar, hb.hp, hb.maxHp, this.host.camera, false);
 
       // Attack VIP Yacht if within range
-      const dYacht = Math.hypot(hb.group.position.x - 103, hb.group.position.z - this.vipZ);
+      const dYacht = Math.hypot(hb.group.position.x - RIVER_X, hb.group.position.z - this.vipZ);
       const lineMat = hb.attackLine.material as THREE.LineBasicMaterial;
-      if (dYacht < 20) {
+      if (dYacht < 24) {
         this.vipHp = Math.max(0, this.vipHp - dt * 3.1);
         const posAttr = hb.attackLine.geometry.getAttribute('position') as THREE.BufferAttribute;
         posAttr.setXYZ(0, hb.group.position.x, 0.55, hb.group.position.z);
-        posAttr.setXYZ(1, 103, 1.4, this.vipZ);
+        posAttr.setXYZ(1, RIVER_X, 1.4, this.vipZ);
         posAttr.needsUpdate = true;
         lineMat.opacity = Math.sin(this.elapsed * 22) > 0 ? 0.85 : 0.25;
       } else {
@@ -1477,7 +1525,7 @@ export class MissionManager {
         // Knock raider back sideways
         const pushX = (hb.group.position.x - p.x) / (dPlayer || 1);
         const pushZ = (hb.group.position.z - p.z) / (dPlayer || 1);
-        hb.group.position.x = THREE.MathUtils.clamp(hb.group.position.x + pushX * 5.5, 82, 124);
+        hb.group.position.x = THREE.MathUtils.clamp(hb.group.position.x + pushX * 5.5, RIVER_CLAMP_MIN, RIVER_CLAMP_MAX);
         hb.group.position.z += pushZ * 5.5;
         if (hb.hp <= 0) {
           this.destroyHostileBoat(hb);
@@ -1497,15 +1545,15 @@ export class MissionManager {
 
     // Mini-map blips for VIP yacht & harbor
     this.blips.push({
-      x: 103,
+      x: RIVER_X,
       z: this.vipZ,
       kind: 'ally',
       color: '#4ade80',
       isPrimary: aliveHostiles.length === 0,
     });
     this.blips.push({
-      x: 103,
-      z: 146,
+      x: RIVER_X,
+      z: RIVER_GOAL_Z,
       kind: 'objective',
       color: '#38bdf8',
       isPrimary: this.phase === 2,
@@ -1518,7 +1566,7 @@ export class MissionManager {
       return;
     }
 
-    if (this.vipZ >= 141 && this.riverWave2Spawned && this.hostileBoats.every((h) => !h.alive)) {
+    if (this.vipZ >= RIVER_GOAL_Z - 6 && this.riverWave2Spawned && this.hostileBoats.every((h) => !h.alive)) {
       const hullBonus = this.vipHp >= 80 ? 500 : 0;
       this.completeMission(
         hullBonus,
@@ -1695,7 +1743,7 @@ export class MissionManager {
     const dz = b.z - a.z;
     const segLen = Math.hypot(dx, dz) || 1;
     const aliveAmbush = this.ambushSUVs.filter((s) => s.alive).length;
-    const convoySpeed = aliveAmbush > 0 ? 5.6 : 9.4;
+    const convoySpeed = aliveAmbush > 0 ? 10.5 : 19.2;
 
     this.convoyT += (convoySpeed * dt) / segLen;
     if (this.convoyT >= 1) {
@@ -1715,20 +1763,20 @@ export class MissionManager {
     this.bankTruck.beaconMat.emissiveIntensity = Math.sin(this.elapsed * 10) > 0 ? 3.5 : 0.8;
     updateHealthBarVisual(this.bankTruck.healthBar, this.convoyHp, 100, this.host.camera, true);
 
-    // Trigger Wave 2 & Wave 3 ambush SUVs along the Fatullah highway!
-    if (this.convoyWavesSpawned === 1 && cz < 138) {
+    // Trigger Wave 2 & Wave 3 ambush SUVs along Nawab Salimullah Rd & Shaesta Khan Rd!
+    if (this.convoyWavesSpawned === 1 && cz > -210) {
       this.convoyWavesSpawned = 2;
       this.phase = 1;
-      this.spawnAmbushSUV(-22, 118, 18.5);
-      this.spawnAmbushSUV(18, 96, 19.0);
+      this.spawnAmbushSUV(266, -135, 27.5);
+      this.spawnAmbushSUV(314, -95, 28.0);
       this.host.audio.playAlarmAlert();
-      this.host.emitToast('Fatullah Ambush!', 'Block & ram the incoming SUVs (Space for EMP)', 'crimson');
-    } else if (this.convoyWavesSpawned === 2 && cz < 72) {
+      this.host.emitToast('Hajiganj Ambush!', 'Block & ram the incoming SUVs (Space for EMP)', 'crimson');
+    } else if (this.convoyWavesSpawned === 2 && this.convoySeg >= 4 && cx < 190) {
       this.convoyWavesSpawned = 3;
       this.phase = 2;
-      this.spawnAmbushSUV(-16, 46, 20.5);
+      this.spawnAmbushSUV(110, 12, 29.5);
       this.host.audio.playAlarmAlert();
-      this.host.emitToast('Final Interceptor!', 'Protect the vault to Chashara City Bank', 'crimson');
+      this.host.emitToast('Khanpur Interceptor!', 'Protect the vault to Chashara City Bank', 'crimson');
     }
 
     this.updateAmbushEntities(dt, cx, cz, true);
@@ -1856,8 +1904,8 @@ export class MissionManager {
     }
 
     if (this.phase === 0) {
-      const dist = Math.hypot(p.x - -96, p.z - -207);
-      this.blips.push({ x: -96, z: -207, kind: 'objective', color: '#38bdf8', isPrimary: true });
+      const dist = Math.hypot(p.x - (-96 + JOL_DX), p.z - (-207 + JOL_DZ));
+      this.blips.push({ x: -96 + JOL_DX, z: -207 + JOL_DZ, kind: 'objective', color: '#38bdf8', isPrimary: true });
       if (dist <= 2.4) {
         this.grabJolshiriData();
       } else if (dist <= 5.2) {
@@ -1869,11 +1917,11 @@ export class MissionManager {
       }
       // Keep rooftop player safely inside parapet during on-foot infiltration
       if (p.y < 16) {
-        this.host.setPlayerPose(-92, 22.25, -186, Math.PI, false);
+        this.host.setPlayerPose(-92 + JOL_DX, 22.25, -186 + JOL_DZ, Math.PI, false);
       }
     } else if (this.phase === 1) {
-      const dist = Math.hypot(p.x - -82.5, p.z - -199);
-      this.blips.push({ x: -82.5, z: -199, kind: 'vehicle', color: '#facc15', isPrimary: true });
+      const dist = Math.hypot(p.x - (-82.5 + JOL_DX), p.z - (-199 + JOL_DZ));
+      this.blips.push({ x: -82.5 + JOL_DX, z: -199 + JOL_DZ, kind: 'vehicle', color: '#facc15', isPrimary: true });
       if (dist <= 4.4) {
         this.boardExtractionHeli();
       } else if (dist <= 7.8) {
@@ -1884,7 +1932,7 @@ export class MissionManager {
         };
       }
       if (p.y < 16) {
-        this.host.setPlayerPose(-88, 22.25, -195, 0, false);
+        this.host.setPlayerPose(-88 + JOL_DX, 22.25, -195 + JOL_DZ, 0, false);
       }
     } else if (this.phase === 2) {
       // Airborne skyline extraction!
@@ -1963,7 +2011,7 @@ export class MissionManager {
           subObjective: 'Stay outside amber flashlight cones',
           phaseIndex: 1,
           totalPhases: 3,
-          distanceToTarget: Math.round(Math.hypot(p.x - 255, p.z - -24)),
+          distanceToTarget: Math.round(Math.hypot(p.x - (255 + PANAM_DX), p.z - -24)),
           stealthAlertPct: Math.round(this.stealthAlert),
         };
       }
@@ -1972,11 +2020,11 @@ export class MissionManager {
           id: def.id,
           title: def.title,
           zone: def.zone,
-          objective: 'Reach the red Getaway Supercar on the highway',
+          objective: 'Reach the red Getaway Supercar on N1 Highway',
           subObjective: 'Alarms triggered — sprint west!',
           phaseIndex: 2,
           totalPhases: 3,
-          distanceToTarget: Math.round(Math.hypot(p.x - 194, p.z - -3.5)),
+          distanceToTarget: Math.round(Math.hypot(p.x - (194 + PANAM_DX), p.z - -5.5)),
           timerLeft: Math.ceil(this.timerLeft),
         };
       }
@@ -2010,8 +2058,8 @@ export class MissionManager {
         totalPhases: 3,
         distanceToTarget: Math.round(
           left > 0
-            ? Math.hypot(p.x - 103, p.z - this.vipZ)
-            : Math.max(0, 146 - this.vipZ)
+            ? Math.hypot(p.x - RIVER_X, p.z - this.vipZ)
+            : Math.max(0, RIVER_GOAL_Z - this.vipZ)
         ),
         timerLeft: Math.ceil(this.timerLeft),
         healthLabel: 'VIP Yacht Hull',
@@ -2047,8 +2095,8 @@ export class MissionManager {
     }
 
     if (def.id === 'adamjee_convoy') {
-      const tx = this.bankTruck?.group.position.x ?? 0;
-      const tz = this.bankTruck?.group.position.z ?? 178;
+      const tx = this.bankTruck?.group.position.x ?? 322;
+      const tz = this.bankTruck?.group.position.z ?? HWY_ADAMJEE_Z;
       const left =
         this.ambushSUVs.filter((s) => s.alive).length +
         (this.convoyWavesSpawned === 1 ? 3 : this.convoyWavesSpawned === 2 ? 1 : 0);
@@ -2081,7 +2129,7 @@ export class MissionManager {
         subObjective: 'Use HVAC crates & watch flashlight cones',
         phaseIndex: 1,
         totalPhases: 3,
-        distanceToTarget: Math.round(Math.hypot(p.x - -96, p.z - -207)),
+        distanceToTarget: Math.round(Math.hypot(p.x - (-96 + JOL_DX), p.z - (-207 + JOL_DZ))),
         timerLeft: Math.ceil(this.timerLeft),
         stealthAlertPct: Math.round(this.stealthAlert),
       };
@@ -2095,7 +2143,7 @@ export class MissionManager {
         subObjective: 'Security alerted — move fast!',
         phaseIndex: 2,
         totalPhases: 3,
-        distanceToTarget: Math.round(Math.hypot(p.x - -82.5, p.z - -199)),
+        distanceToTarget: Math.round(Math.hypot(p.x - (-82.5 + JOL_DX), p.z - (-199 + JOL_DZ))),
         timerLeft: Math.ceil(this.timerLeft),
       };
     }

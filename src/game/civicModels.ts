@@ -507,7 +507,7 @@ export function createDcOffice(ctx: LandmarkBuildContext): THREE.Group {
     col.position.set(cx, 5.6, 5.1);
     g.add(col);
   }
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), govtGreen);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(3.2, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), govtGreen);
   dome.position.set(0, 12.0, 1.2);
   g.add(dome);
   const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.22, 1.8, 8), goldMat);
@@ -515,7 +515,7 @@ export function createDcOffice(ctx: LandmarkBuildContext): THREE.Group {
   g.add(finial);
 
   // Golden Government Emblem seal disc on facade
-  const seal = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.18, 18), goldMat);
+  const seal = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.18, 12), goldMat);
   seal.rotation.x = Math.PI / 2;
   seal.position.set(0, 9.6, 5.0);
   g.add(seal);
@@ -531,7 +531,7 @@ export function createDcOffice(ctx: LandmarkBuildContext): THREE.Group {
   }
 
   // Bangladesh National Flagpole on front island
-  const island = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.9, 0.45, 16), ctx.grassMat);
+  const island = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.9, 0.45, 12), ctx.grassMat);
   island.position.set(0, 0.42, 10.6);
   g.add(island);
   const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 12.5, 8), ctx.ironMat);
@@ -632,7 +632,7 @@ export function createJudgeCourt(ctx: LandmarkBuildContext): THREE.Group {
 
   // Glowing golden Bail & Legal Desk circle right at foot of courthouse steps!
   const bailRing = new THREE.Mesh(
-    new THREE.RingGeometry(2.0, 2.55, 28),
+    new THREE.RingGeometry(2.0, 2.55, 12),
     new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
   );
   bailRing.rotation.x = -Math.PI / 2;
@@ -738,7 +738,7 @@ export function createFatullahThana(
 
   // Glowing cyan/gold bail clearance zone at front entrance
   const bailRing = new THREE.Mesh(
-    new THREE.RingGeometry(1.8, 2.3, 24),
+    new THREE.RingGeometry(1.8, 2.3, 12),
     new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
   );
   bailRing.rotation.x = -Math.PI / 2;
@@ -1052,7 +1052,7 @@ export function createRepairGarage(
 
   // Pulsing glowing ground drive-in circle
   const padRing = new THREE.Mesh(
-    new THREE.RingGeometry(2.9, 3.55, 32),
+    new THREE.RingGeometry(2.9, 3.55, 12),
     new THREE.MeshBasicMaterial({
       color: 0x22d3ee,
       side: THREE.DoubleSide,

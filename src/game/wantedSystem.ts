@@ -14,6 +14,13 @@ import type {
   WantedSnapshot,
 } from './types';
 import { getBridgeElevation } from './world';
+import {
+  BRIDGE_KANCHPUR_Z,
+  HWY_JALKURI_Z,
+  HWY_NAWAB_SALIMULLAH_X,
+  HWY_OLD_DHAKA_X,
+  shiftCoord,
+} from './worldScale';
 
 export interface PursuitUnitBlip {
   x: number;
@@ -64,20 +71,23 @@ const ALLEY_COVER_ZONES: Array<{ x: number; z: number; r: number }> = [
   { x: 28, z: 32, r: 14 }, // Chashara inner apartment lane behind Vai Vai Store
   { x: -25, z: 42, r: 14 }, // Behind Bikrampur Bakery alley
   { x: 40, z: -44, r: 22 }, // Sheikh Russell Park trees
-  { x: 46, z: 56, r: 16 }, // Inside Hajiganj Fort courtyard
-  { x: 158, z: 108, r: 16 }, // Inside Sonakanda Fort courtyard
-  { x: 230, z: -24, r: 22 }, // Panam Nagar historic back-lane
-  { x: -44, z: -270, r: 24 }, // Zinda Park woodland
-  { x: -74, z: -22, r: 16 }, // Tolaram College courtyard
-  { x: 158, z: 184, r: 20 }, // Sabdi flower village
-];
+  { x: 46, z: 56, r: 18 }, // Inside Hajiganj Fort courtyard
+  { x: 158, z: 108, r: 18 }, // Inside Sonakanda Fort courtyard
+  { x: 230, z: -24, r: 26 }, // Panam Nagar historic back-lane
+  { x: -44, z: -270, r: 30 }, // Zinda Park woodland
+  { x: -74, z: -22, r: 18 }, // Tolaram College courtyard
+  { x: 158, z: 184, r: 24 }, // Sabdi flower village
+].map((z) => {
+  const s = shiftCoord(z.x, z.z);
+  return { x: s.x, z: s.z, r: z.r };
+});
 
 // Major highway exits blocked by 5-Star BGB heavy units from Jalkuri Camp
 const BGB_HIGHWAY_EXITS: Array<{ x: number; z: number; rotY: number }> = [
-  { x: 0, z: -114, rotY: 0 }, // Rupganj Expressway at Jalkuri BGB Camp!
-  { x: 56, z: 0, rotY: Math.PI / 2 }, // Shitalakshya Bridge West Approach
-  { x: 0, z: 96, rotY: 0 }, // Fatullah Main Highway Exit
-  { x: -24, z: -70, rotY: Math.PI / 2 }, // Link Road Admin Exit
+  { x: 0, z: HWY_JALKURI_Z, rotY: 0 }, // Link Road 6-Lane Expressway at Jalkuri BGB Camp
+  { x: 345, z: BRIDGE_KANCHPUR_Z, rotY: Math.PI / 2 }, // Kanchpur Bridge West Approach (N1)
+  { x: HWY_OLD_DHAKA_X, z: -100, rotY: 0 }, // Old Dhaka–Narayanganj Road at Fatullah
+  { x: HWY_NAWAB_SALIMULLAH_X, z: -340, rotY: 0 }, // Nawab Salimullah Road near RAB-11 HQ
 ];
 
 /**
@@ -108,6 +118,7 @@ export class WantedAndCourtSystem {
   private sirenClock = 0;
   private activeBlockTier: 'none' | 'rab' | 'bgb' = 'none';
   private reoffendCooldown = 0;
+  private pendingRobberyCharge: { storeName: string; confiscatedLoot: number } | null = null;
 
   constructor(scene: THREE.Scene, bridges: BridgeSpan[], shadowTex: THREE.Texture) {
     this.scene = scene;
@@ -124,6 +135,10 @@ export class WantedAndCourtSystem {
     return this.activeCases;
   }
 
+  setActiveCases(cases: ActiveCaseRecord[]): void {
+    this.activeCases = Array.isArray(cases) ? [...cases] : [];
+  }
+
   getTotalBailFee(discountPct = 0): number {
     const raw = this.activeCases.reduce((sum, c) => sum + c.bailFee, 0);
     return Math.round(raw * (1 - discountPct / 100));
@@ -135,6 +150,17 @@ export class WantedAndCourtSystem {
 
   dismissBustedBanner(): void {
     this.bustedBanner = null;
+  }
+
+  setRobberyCharge(storeName: string, lootAmount: number): void {
+    this.pendingRobberyCharge = {
+      storeName,
+      confiscatedLoot: Math.max(0, Math.round(lootAmount)),
+    };
+  }
+
+  clearRobberyCharge(): void {
+    this.pendingRobberyCharge = null;
   }
 
   getForceForStars(s: number): { force: WantedForce; label: string } {
@@ -593,6 +619,7 @@ export class WantedAndCourtSystem {
       this.evadeTimer += dt * speedMult;
       if (this.evadeTimer >= clearNeed) {
         this.clearPursuit();
+        this.pendingRobberyCharge = null;
         return {
           nearestUnitDist: 999,
           vehicleImpactDamage,
@@ -616,26 +643,34 @@ export class WantedAndCourtSystem {
         const { label: forceName } = this.getForceForStars(arrestedStars);
         const info = CHARGES_BY_STAR[arrestedStars] ?? CHARGES_BY_STAR[1];
         const caseNumber = `GR-2026-${this.caseSeq++}`;
+        const robbery = this.pendingRobberyCharge;
+        const chargeEn = robbery ? `Armed Store Robbery · ${robbery.storeName}` : info.en;
+        const chargeBn = robbery ? 'স্বর্ণপট্টি দোকান ডাকাতি' : info.bn;
+        const bailFee = robbery
+          ? Math.max(2500, Math.round(robbery.confiscatedLoot * 0.08))
+          : info.bail;
         const rec: ActiveCaseRecord = {
           id: caseNumber,
           caseNumber,
-          charge: info.en,
-          chargeBn: info.bn,
+          charge: chargeEn,
+          chargeBn,
           starsAtArrest: arrestedStars,
           forceName,
-          bailFee: info.bail,
+          bailFee,
         };
         this.activeCases.push(rec);
         const releasedAt = arrestedStars >= 3 ? 'Narayanganj Judge Court' : 'Fatullah Model Thana';
         this.bustedBanner = {
           caseNumber,
-          charge: info.en,
-          chargeBn: info.bn,
+          charge: chargeEn,
+          chargeBn,
           forceName,
           stars: arrestedStars,
-          bailFee: info.bail,
+          bailFee,
           releasedAt,
+          confiscatedLoot: robbery && robbery.confiscatedLoot > 0 ? robbery.confiscatedLoot : undefined,
         };
+        this.pendingRobberyCharge = null;
         this.clearPursuit();
         this.reoffendCooldown = 5.0;
         return {

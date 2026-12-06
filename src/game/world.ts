@@ -2,18 +2,15 @@ import * as THREE from 'three';
 import {
   createBanyanTree,
   createBuilding,
-  createCatenaryCable,
   createCheckpointVisual,
   createCNG,
   createCountryBoat,
   createFerryBarge,
   createHighwayCar,
   createMamarTongDokan,
-  createMangoTree,
-  createPalmTree,
+  createPropertyMarker,
   createRickshaw,
   createSpeedboat,
-  createStreetPole,
   type BuildingMaterials,
   type SharedVisualRefs,
   type TreeVisualMats,
@@ -38,37 +35,86 @@ import {
   createBhultaGausiaMarket,
   createChasharaRoundabout,
   createFatullahStadium,
+  createFiveNoGhatPort,
   createGlowingSignpost,
   createHighwayGantry,
+  createKhanpurHospital,
   createMughalFort,
   createPanamNagar,
+  createPropertyBuilding,
   createRailwayStation,
   createRiverGhat,
   createSabdiFlowerVillage,
+  createScenicHill,
   createShaheedMinar,
   createSheikhRussellPark,
   createShitalakshyaBridge,
+  createStyleShop,
   createTajMahalAndPyramid,
   createTolaramCollege,
   createZamindarPalace,
   createZindaPark,
   type LandmarkBuildContext,
 } from './landmarks';
+import { buildMegaHighwaysAndScenery } from './megaHighways';
+import {
+  buildAllEnterableInteriors,
+  ENTERABLE_INTERIOR_LANDMARKS,
+} from './enterableInteriors';
+import { buildNarayanganjAuthenticPois } from './narayanganjPois';
+import {
+  buildInstancedHawkerStallsAndCrowd,
+  buildNarayanganjRailwayCorridor,
+  buildSwarnapattiAndKalirBazar,
+  type StreetLifeContext,
+} from './streetLife';
+import {
+  BRAHMAPUTRA_CENTER_X,
+  BRAHMAPUTRA_MAX_X,
+  BRAHMAPUTRA_MIN_X,
+  BRAHMAPUTRA_START_Z,
+  BRIDGE_KANCHAN_Z,
+  BRIDGE_KANCHPUR_Z,
+  BRIDGE_THIRD_SHITALAKSHYA_Z,
+  BURIGANGA_COVE,
+  getMegaUpazilaAt,
+  getZoneShift,
+  HWY_BANDAR_NS_X,
+  HWY_NAWAB_SALIMULLAH_X,
+  HWY_NORTH_EW_Z,
+  HWY_OLD_DHAKA_X,
+  HWY_SONARGAON_NS_X,
+  MAYADIP_ISLAND,
+  MEGA_WORLD_BOUNDS,
+  MEGHNA_MAX_X,
+  MEGHNA_MIN_X,
+  SHITALAKSHYA_CENTER_X,
+  SHITALAKSHYA_MAX_X,
+  SHITALAKSHYA_MIN_X,
+} from './worldScale';
 import type { ProceduralTextureLibrary } from './textures';
 import type {
   BoxCollider,
   BridgeSpan,
   CheckpointData,
+  ElevatorDef,
+  EscalatorDef,
   FerryAgent,
   GarageDef,
   LandmarkDef,
   LegalVenueDef,
+  LootableStore,
+  MallBoutiqueDef,
   ManagedPointLight,
   MinimapRect,
+  RailCrossingGate,
+  RestaurantCounterDef,
   RiverChannel,
   ShelterAwning,
+  ShowroomStandDef,
   UpazilaId,
   VehicleAgent,
+  WalkableRamp,
   WalkableSurface,
   ZoneCluster,
 } from './types';
@@ -131,6 +177,7 @@ export const DISTRICT_LANDMARKS: LandmarkDef[] = [
     spawnYaw: Math.PI,
     taka: 60,
     chaa: 20,
+    kind: 'education',
   },
   {
     id: 'chashara_station',
@@ -145,6 +192,67 @@ export const DISTRICT_LANDMARKS: LandmarkDef[] = [
     spawnYaw: -Math.PI * 0.72,
     taka: 75,
     chaa: 20,
+    kind: 'transport',
+  },
+  {
+    id: 'rail_gate_2',
+    upazila: 'sadar',
+    name: '2 No. Rail Gate',
+    bn: '২ নং রেল গেট',
+    subtitle: 'Bangabandhu Road Level Crossing',
+    x: 0,
+    z: 33,
+    spawnX: 0,
+    spawnZ: 24,
+    spawnYaw: 0,
+    taka: 45,
+    chaa: 15,
+    kind: 'rail',
+  },
+  {
+    id: 'rail_gate_1',
+    upazila: 'sadar',
+    name: '1 No. Rail Gate',
+    bn: '১ নং রেল গেট',
+    subtitle: 'Terminal Road Level Crossing',
+    x: 42,
+    z: 33,
+    spawnX: 42,
+    spawnZ: 24,
+    spawnYaw: 0,
+    taka: 45,
+    chaa: 15,
+    kind: 'rail',
+  },
+  {
+    id: 'swarnapatti_bazar',
+    upazila: 'sadar',
+    name: 'Narayanganj Swarnapatti',
+    bn: 'নারায়ণগঞ্জ স্বর্ণপট্টি',
+    subtitle: 'A.C. Dhar Road · Gold Shops & Loot',
+    x: -22,
+    z: 59,
+    spawnX: -12,
+    spawnZ: 59,
+    spawnYaw: -Math.PI / 2,
+    taka: 90,
+    chaa: 25,
+    kind: 'jewelry',
+  },
+  {
+    id: 'kalir_bazar',
+    upazila: 'sadar',
+    name: 'Kalir Bazar',
+    bn: 'কালীর বাজার',
+    subtitle: 'Historic Market & Sidewalk Stalls',
+    x: -41,
+    z: 59,
+    spawnX: -36,
+    spawnZ: 59,
+    spawnYaw: -Math.PI / 2,
+    taka: 70,
+    chaa: 20,
+    kind: 'jewelry',
   },
   {
     id: 'russell_park',
@@ -187,6 +295,7 @@ export const DISTRICT_LANDMARKS: LandmarkDef[] = [
     spawnYaw: -Math.PI / 2,
     taka: 100,
     chaa: 30,
+    kind: 'education',
   },
   {
     id: 'adamjee_epz',
@@ -201,13 +310,14 @@ export const DISTRICT_LANDMARKS: LandmarkDef[] = [
     spawnYaw: Math.PI / 2,
     taka: 80,
     chaa: 20,
+    kind: 'market',
   },
   // Administrative, Judicial & Security Landmarks + Repair Garages
   {
     id: 'dc_office',
     upazila: 'sadar',
-    name: 'Zila Parishad & DC Office',
-    bn: 'জেলা পরিষদ ও ডিসি অফিস',
+    name: 'Narayanganj DC Office',
+    bn: 'জেলা প্রশাসকের কার্যালয় (ডিসি অফিস)',
     subtitle: 'Link Road · District Administration HQ',
     x: -40,
     z: -74,
@@ -246,14 +356,14 @@ export const DISTRICT_LANDMARKS: LandmarkDef[] = [
     spawnYaw: Math.PI / 2,
     taka: 85,
     chaa: 20,
-    kind: 'civic',
+    kind: 'security',
   },
   {
     id: 'jalkuri_bgb',
-    upazila: 'rupganj',
+    upazila: 'sadar',
     name: 'Jalkuri BGB Camp',
     bn: 'জালকুড়ি বিজিবি ক্যাম্প',
-    subtitle: 'Highway Checkpoint · Border Guard HQ',
+    subtitle: 'Link Road Checkpoint · Border Guard HQ',
     x: 22,
     z: -114,
     spawnX: 12,
@@ -261,13 +371,13 @@ export const DISTRICT_LANDMARKS: LandmarkDef[] = [
     spawnYaw: Math.PI / 2,
     taka: 110,
     chaa: 25,
-    kind: 'civic',
+    kind: 'security',
   },
   {
     id: 'rab11_camp',
     upazila: 'sadar',
-    name: 'RAB-11 Battalion Camp',
-    bn: 'র‍্যাব-১১ ব্যাটালিয়ন ক্যাম্প',
+    name: 'RAB-11 Battalion HQ',
+    bn: 'র‍্যাব-১১ ব্যাটালিয়ন সদরদপ্তর',
     subtitle: 'Siddhirganj / Adamjee Tactical HQ',
     x: -16,
     z: 186,
@@ -276,7 +386,206 @@ export const DISTRICT_LANDMARKS: LandmarkDef[] = [
     spawnYaw: -Math.PI / 2,
     taka: 110,
     chaa: 25,
-    kind: 'civic',
+    kind: 'security',
+  },
+  {
+    id: 'sp_office',
+    upazila: 'sadar',
+    name: 'Narayanganj SP Office',
+    bn: 'পুলিশ সুপারের কার্যালয়',
+    subtitle: 'Link Road · District Police HQ',
+    x: -112,
+    z: -74,
+    spawnX: -104,
+    spawnZ: -69,
+    spawnYaw: Math.PI,
+    taka: 95,
+    chaa: 20,
+    kind: 'security',
+  },
+  {
+    id: 'siddhirganj_thana',
+    upazila: 'sadar',
+    name: 'Siddhirganj Thana',
+    bn: 'সিদ্ধিরগঞ্জ থানা',
+    subtitle: 'Industrial Belt Police Station',
+    x: -18,
+    z: 214,
+    spawnX: -8,
+    spawnZ: 214,
+    spawnYaw: -Math.PI / 2,
+    taka: 90,
+    chaa: 20,
+    kind: 'security',
+  },
+  {
+    id: 'mohila_college',
+    upazila: 'sadar',
+    name: 'Govt. Mohila College',
+    bn: 'নারায়ণগঞ্জ সরকারি মহিলা কলেজ',
+    subtitle: 'Chashara Historic Women Campus',
+    x: -102,
+    z: -14,
+    spawnX: -96,
+    spawnZ: -4,
+    spawnYaw: Math.PI,
+    taka: 75,
+    chaa: 15,
+    kind: 'education',
+  },
+  {
+    id: 'khanpur_hospital',
+    upazila: 'sadar',
+    name: 'Khanpur 300-Bed Hospital',
+    bn: 'খানপুর ৩০০ শয্যা হাসপাতাল',
+    subtitle: 'Emergency Care · Full Health Refill',
+    x: 58,
+    z: -13,
+    spawnX: 58,
+    spawnZ: -6,
+    spawnYaw: Math.PI,
+    taka: 70,
+    chaa: 15,
+    kind: 'hospital',
+  },
+  {
+    id: 'jollarpar_park',
+    upazila: 'sadar',
+    name: 'Jollarpar Lake Park',
+    bn: 'জল্লারপাড় লেক পার্ক',
+    subtitle: 'Scenic Urban Lake & Walkway',
+    x: -56,
+    z: 84,
+    spawnX: -42,
+    spawnZ: 84,
+    spawnYaw: -Math.PI / 2,
+    taka: 70,
+    chaa: 20,
+  },
+  {
+    id: 'panchabati_bscic',
+    upazila: 'sadar',
+    name: 'Panchabati BSCIC',
+    bn: 'পঞ্চবটি বিসিক শিল্পনগরী',
+    subtitle: 'Fatullah Industrial Estate',
+    x: -76,
+    z: 162,
+    spawnX: -62,
+    spawnZ: 162,
+    spawnYaw: -Math.PI / 2,
+    taka: 85,
+    chaa: 15,
+    kind: 'market',
+  },
+  {
+    id: 'nitaiganj_bazar',
+    upazila: 'sadar',
+    name: 'Nitaiganj Bazar',
+    bn: 'নিতাইগঞ্জ পাইকারি বাজার',
+    subtitle: 'Historic Grain & Spice Wholesale Hub',
+    x: 42,
+    z: 102,
+    spawnX: 30,
+    spawnZ: 102,
+    spawnYaw: Math.PI / 2,
+    taka: 80,
+    chaa: 20,
+    kind: 'market',
+  },
+  {
+    id: 'five_no_ghat',
+    upazila: 'sadar',
+    name: '5 No. Ghat River Port',
+    bn: '৫ নং ঘাট নদীবন্দর',
+    subtitle: 'Central Launch Terminal · Shitalakshya',
+    x: 68,
+    z: 42,
+    spawnX: 58,
+    spawnZ: 42,
+    spawnYaw: Math.PI / 2,
+    taka: 95,
+    chaa: 25,
+    kind: 'port',
+  },
+  {
+    id: 'chashara_style_shop',
+    upazila: 'sadar',
+    name: 'Chashara Style Shop',
+    bn: 'চাষাঢ়া স্টাইল শপ',
+    subtitle: 'Outfits · Jackets · Showroom Access',
+    x: -22,
+    z: 12,
+    spawnX: -22,
+    spawnZ: 6,
+    spawnYaw: 0,
+    taka: 35,
+    chaa: 10,
+    kind: 'shop',
+  },
+  // Purchasable Properties & Businesses (Passive Income ৳)
+  {
+    id: 'lm_prop_rooftop_cafe',
+    upazila: 'sadar',
+    name: 'Chashara Rooftop Cafe',
+    bn: 'চাষাঢ়া রুফটপ ক্যাফে',
+    subtitle: 'Property · ৳4,000 · +৳240/min',
+    x: 34,
+    z: -14,
+    spawnX: 28,
+    spawnZ: -8,
+    spawnYaw: Math.PI,
+    taka: 0,
+    chaa: 0,
+    kind: 'property',
+    propertyId: 'prop_rooftop_cafe',
+  },
+  {
+    id: 'lm_prop_cargo',
+    upazila: 'sadar',
+    name: 'Shitalakshya Cargo',
+    bn: 'শীতলক্ষ্যা কার্গো ঘাট',
+    subtitle: 'Property · ৳9,000 · +৳560/min',
+    x: 64,
+    z: 28,
+    spawnX: 54,
+    spawnZ: 28,
+    spawnYaw: Math.PI / 2,
+    taka: 0,
+    chaa: 0,
+    kind: 'property',
+    propertyId: 'prop_cargo',
+  },
+  {
+    id: 'lm_prop_garments',
+    upazila: 'sadar',
+    name: 'Fatullah Garments',
+    bn: 'ফতুল্লা গার্মেন্টস ফ্যাক্টরি',
+    subtitle: 'Property · ৳16,000 · +৳1,050/min',
+    x: -54,
+    z: 166,
+    spawnX: -40,
+    spawnZ: 166,
+    spawnYaw: -Math.PI / 2,
+    taka: 0,
+    chaa: 0,
+    kind: 'property',
+    propertyId: 'prop_garments',
+  },
+  {
+    id: 'lm_prop_duplex',
+    upazila: 'rupganj',
+    name: 'Jolshiri Luxury Duplex',
+    bn: 'জলসিঁড়ি লাক্সারি ডুপ্লেক্স',
+    subtitle: 'Safehouse · ৳28,000 · +৳1,900/min',
+    x: 42,
+    z: -150,
+    spawnX: 26,
+    spawnZ: -150,
+    spawnYaw: Math.PI / 2,
+    taka: 0,
+    chaa: 0,
+    kind: 'property',
+    propertyId: 'prop_duplex',
   },
   {
     id: 'garage_chashara_lm',
@@ -313,9 +622,9 @@ export const DISTRICT_LANDMARKS: LandmarkDef[] = [
   {
     id: 'shitalakshya_bridge',
     upazila: 'bandar',
-    name: 'Shitalakshya Bridge',
-    bn: 'শীতলক্ষ্যা সেতু',
-    subtitle: 'Arched River Crossing Highway',
+    name: 'Kanchpur Bridge (N1)',
+    bn: 'কাঁচপুর সেতু (এন১)',
+    subtitle: '6-Lane Dhaka–Chattogram Highway Bridge',
     x: 103,
     z: 0,
     spawnX: 66,
@@ -323,13 +632,14 @@ export const DISTRICT_LANDMARKS: LandmarkDef[] = [
     spawnYaw: Math.PI / 2,
     taka: 75,
     chaa: 20,
+    kind: 'transport',
   },
   {
     id: 'bandar_ghat',
     upazila: 'bandar',
-    name: 'Bandar Ghat & Ferry',
-    bn: 'বন্দর ঘাট ও ফেরি',
-    subtitle: 'Shitalakshya Ferry Terminal',
+    name: 'Bandar Ferry Ghat',
+    bn: 'বন্দর ফেরি ঘাট',
+    subtitle: 'Shitalakshya Live Ferry Terminal',
     x: 138,
     z: 68,
     spawnX: 144,
@@ -337,6 +647,7 @@ export const DISTRICT_LANDMARKS: LandmarkDef[] = [
     spawnYaw: -Math.PI / 2,
     taka: 70,
     chaa: 25,
+    kind: 'transport',
   },
   {
     id: 'sonakanda_fort',
@@ -453,6 +764,7 @@ export const DISTRICT_LANDMARKS: LandmarkDef[] = [
     spawnYaw: Math.PI,
     taka: 85,
     chaa: 25,
+    kind: 'market',
   },
   {
     id: 'murapara_bari',
@@ -525,12 +837,339 @@ export const DISTRICT_LANDMARKS: LandmarkDef[] = [
     spawnYaw: Math.PI / 2,
     taka: 100,
     chaa: 35,
+    kind: 'transport',
   },
 ];
+
+// Rigidly translate outer Upazila landmark hubs into authentic Google Maps 5.0 km² district space
+for (const lm of DISTRICT_LANDMARKS) {
+  const [dx, dz] = getZoneShift(lm.x, lm.z);
+  lm.x += dx;
+  lm.z += dz;
+  lm.spawnX += dx;
+  lm.spawnZ += dz;
+  if (lm.id === 'shitalakshya_bridge') {
+    lm.x = SHITALAKSHYA_CENTER_X;
+    lm.z = BRIDGE_KANCHPUR_Z;
+    lm.spawnX = 365;
+    lm.spawnZ = BRIDGE_KANCHPUR_Z;
+  }
+}
+
+// Append 20 additional real-world Narayanganj POIs already authored in exact mega-world coordinates
+DISTRICT_LANDMARKS.push(
+  {
+    id: 'bijoy_stambha',
+    upazila: 'sadar',
+    name: 'Bijoy Stambha',
+    bn: 'বিজয় স্তম্ভ',
+    subtitle: 'Chashara Liberation War Monument',
+    x: -13,
+    z: 13,
+    spawnX: -9,
+    spawnZ: 18,
+    spawnYaw: -Math.PI * 0.75,
+    taka: 55,
+    chaa: 20,
+    kind: 'spot',
+  },
+  {
+    id: 'tanbazar_market',
+    upazila: 'sadar',
+    name: 'Tanbazar Yarn Market',
+    bn: 'টানবাজার সুতার বাজার',
+    subtitle: 'Historic National Yarn Trading Hub',
+    x: 44,
+    z: 86,
+    spawnX: 28,
+    spawnZ: 86,
+    spawnYaw: Math.PI / 2,
+    taka: 80,
+    chaa: 20,
+    kind: 'market',
+  },
+  {
+    id: 'victoria_hospital',
+    upazila: 'sadar',
+    name: 'Victoria General Hospital',
+    bn: 'ভিক্টোরিয়া জেনারেল হাসপাতাল',
+    subtitle: 'Bangabandhu Road · 100-Bed Emergency Care',
+    x: -38,
+    z: 128,
+    spawnX: -14,
+    spawnZ: 128,
+    spawnYaw: -Math.PI / 2,
+    taka: 65,
+    chaa: 15,
+    kind: 'hospital',
+  },
+  {
+    id: 'nagar_bhaban',
+    upazila: 'sadar',
+    name: 'City Corporation (Nagar Bhaban)',
+    bn: 'নারায়ণগঞ্জ সিটি কর্পোরেশন',
+    subtitle: 'Bangabandhu Road · NCC Municipal HQ',
+    x: 38,
+    z: 152,
+    spawnX: 14,
+    spawnZ: 152,
+    spawnYaw: Math.PI / 2,
+    taka: 90,
+    chaa: 20,
+    kind: 'civic',
+  },
+  {
+    id: 'narayanganj_high_school',
+    upazila: 'sadar',
+    name: 'Narayanganj High School',
+    bn: 'নারায়ণগঞ্জ হাই স্কুল এন্ড কলেজ',
+    subtitle: 'Bangabandhu Road · Est. 1885 Campus',
+    x: -34,
+    z: 192,
+    spawnX: -14,
+    spawnZ: 192,
+    spawnYaw: -Math.PI / 2,
+    taka: 60,
+    chaa: 15,
+    kind: 'education',
+  },
+  {
+    id: 'morgan_girls_school',
+    upazila: 'sadar',
+    name: 'Morgan Girls School',
+    bn: 'মর্গ্যান গার্লস স্কুল এন্ড কলেজ',
+    subtitle: 'Bangabandhu Road · Historic Campus',
+    x: 36,
+    z: 206,
+    spawnX: 14,
+    spawnZ: 206,
+    spawnYaw: Math.PI / 2,
+    taka: 60,
+    chaa: 15,
+    kind: 'education',
+  },
+  {
+    id: 'mondolpara_fire_service',
+    upazila: 'sadar',
+    name: 'Mondolpara Fire Service',
+    bn: 'মণ্ডলপাড়া ফায়ার সার্ভিস',
+    subtitle: 'Civil Defence & Emergency Rescue Station',
+    x: -38,
+    z: 250,
+    spawnX: -14,
+    spawnZ: 250,
+    spawnYaw: -Math.PI / 2,
+    taka: 75,
+    chaa: 20,
+    kind: 'hospital',
+  },
+  {
+    id: 'sadar_model_thana',
+    upazila: 'sadar',
+    name: 'Sadar Model Thana',
+    bn: 'সদর মডেল থানা',
+    subtitle: 'Mondolpara · Central Police Station',
+    x: 38,
+    z: 254,
+    spawnX: 14,
+    spawnZ: 254,
+    spawnYaw: Math.PI / 2,
+    taka: 85,
+    chaa: 20,
+    kind: 'security',
+  },
+  {
+    id: 'central_bus_terminal',
+    upazila: 'sadar',
+    name: 'Central Bus Terminal',
+    bn: 'কেন্দ্রীয় বাস টার্মিনাল',
+    subtitle: 'River Port Rd · Dhaka & Intercity Coaches',
+    x: 235,
+    z: 92,
+    spawnX: 235,
+    spawnZ: 74,
+    spawnYaw: 0,
+    taka: 70,
+    chaa: 20,
+    kind: 'transport',
+  },
+  {
+    id: 'osmani_stadium',
+    upazila: 'sadar',
+    name: 'Osmani Municipal Stadium',
+    bn: 'ওসমানী পৌর স্টেডিয়াম',
+    subtitle: 'Link Road · Football & Athletics Arena',
+    x: 58,
+    z: -152,
+    spawnX: 22,
+    spawnZ: -152,
+    spawnYaw: Math.PI / 2,
+    taka: 85,
+    chaa: 25,
+    kind: 'education',
+  },
+  {
+    id: 'zila_parishad',
+    upazila: 'sadar',
+    name: 'Narayanganj Zila Parishad',
+    bn: 'নারায়ণগঞ্জ জেলা পরিষদ',
+    subtitle: 'Link Road · District Council Office',
+    x: -42,
+    z: -210,
+    spawnX: -18,
+    spawnZ: -210,
+    spawnYaw: -Math.PI / 2,
+    taka: 85,
+    chaa: 20,
+    kind: 'civic',
+  },
+  {
+    id: 'signboard_interchange',
+    upazila: 'sadar',
+    name: 'Signboard Interchange',
+    bn: 'সাইনবোর্ড মোড়',
+    subtitle: 'Link Rd × Dhaka–Chattogram Hwy (N1)',
+    x: 0,
+    z: BRIDGE_KANCHPUR_Z,
+    spawnX: -24,
+    spawnZ: BRIDGE_KANCHPUR_Z + 18,
+    spawnYaw: Math.PI * 0.25,
+    taka: 70,
+    chaa: 20,
+    kind: 'transport',
+  },
+  {
+    id: 'kanchpur_stand',
+    upazila: 'bandar',
+    name: 'Kanchpur Bus Stand',
+    bn: 'কাঁচপুর বাস স্ট্যান্ড',
+    subtitle: 'East Bridge Approach · N1 Highway Hub',
+    x: 570,
+    z: BRIDGE_KANCHPUR_Z,
+    spawnX: 556,
+    spawnZ: BRIDGE_KANCHPUR_Z + 16,
+    spawnYaw: 0,
+    taka: 70,
+    chaa: 20,
+    kind: 'transport',
+  },
+  {
+    id: 'bibi_mariam_tomb',
+    upazila: 'sadar',
+    name: "Bibi Mariam's Tomb",
+    bn: 'বিবি মরিয়মের মাজার ও মসজিদ',
+    subtitle: 'Hajiganj · 17th-Century Mughal Mausoleum',
+    x: 242,
+    z: -148,
+    spawnX: 266,
+    spawnZ: -135,
+    spawnYaw: -Math.PI / 2,
+    taka: 95,
+    chaa: 25,
+    kind: 'spot',
+  },
+  {
+    id: 'kadam_rasul_dargah',
+    upazila: 'bandar',
+    name: 'Kadam Rasul Dargah',
+    bn: 'কদম রসুল দরগাহ',
+    subtitle: 'Bandar East Bank · Historic Shrine',
+    x: 576,
+    z: -55,
+    spawnX: 550,
+    spawnZ: -55,
+    spawnYaw: Math.PI / 2,
+    taka: 95,
+    chaa: 30,
+    kind: 'spot',
+  },
+  {
+    id: 'bandar_thana',
+    upazila: 'bandar',
+    name: 'Bandar Model Thana',
+    bn: 'বন্দর মডেল থানা',
+    subtitle: 'East Shitalakshya Police Station',
+    x: 574,
+    z: 175,
+    spawnX: 550,
+    spawnZ: 175,
+    spawnYaw: Math.PI / 2,
+    taka: 85,
+    chaa: 20,
+    kind: 'security',
+  },
+  {
+    id: 'mary_anderson',
+    upazila: 'sadar',
+    name: 'Mary Anderson Floating Restaurant',
+    bn: 'মেরি অ্যান্ডারসন ভাসমান রেস্তোরাঁ',
+    subtitle: 'Pagla · Buriganga Vintage Paddle Steamer',
+    x: -432,
+    z: -395,
+    spawnX: -394,
+    spawnZ: -395,
+    spawnYaw: -Math.PI / 2,
+    taka: 120,
+    chaa: 40,
+    kind: 'spot',
+  },
+  {
+    id: 'langalband_ghat',
+    upazila: 'sonargaon',
+    name: 'Langalband Ghat',
+    bn: 'লাঙ্গলবন্দ স্নানঘাট',
+    subtitle: 'Old Brahmaputra Sacred Pilgrimage Ghat',
+    x: 838,
+    z: 24,
+    spawnX: 838,
+    spawnZ: 8,
+    spawnYaw: 0,
+    taka: 100,
+    chaa: 30,
+    kind: 'spot',
+  },
+  {
+    id: 'kanchan_bridge_lm',
+    upazila: 'rupganj',
+    name: 'Kanchan Bridge (300ft Hwy)',
+    bn: 'কাঞ্চন সেতু (৩০০ ফিট)',
+    subtitle: '4-Lane Rupganj ↔ Araihazar River Bridge',
+    x: SHITALAKSHYA_CENTER_X,
+    z: BRIDGE_KANCHAN_Z,
+    spawnX: 365,
+    spawnZ: BRIDGE_KANCHAN_Z,
+    spawnYaw: Math.PI / 2,
+    taka: 80,
+    chaa: 20,
+    kind: 'transport',
+  },
+  {
+    id: 'third_shitalakshya_bridge_lm',
+    upazila: 'bandar',
+    name: '3rd Shitalakshya Bridge',
+    bn: '৩য় শীতলক্ষ্যা (নাসিম ওসমান) সেতু',
+    subtitle: '4-Lane Southern Crossing to Bandar & Sabdi',
+    x: SHITALAKSHYA_CENTER_X,
+    z: BRIDGE_THIRD_SHITALAKSHYA_Z,
+    spawnX: 365,
+    spawnZ: BRIDGE_THIRD_SHITALAKSHYA_Z,
+    spawnYaw: Math.PI / 2,
+    taka: 85,
+    chaa: 20,
+    kind: 'transport',
+  },
+  ...ENTERABLE_INTERIOR_LANDMARKS
+);
 
 export interface WorldBuildResult {
   colliders: BoxCollider[];
   walkables: WalkableSurface[];
+  ramps: WalkableRamp[];
+  escalators: EscalatorDef[];
+  elevators: ElevatorDef[];
+  showroomStands: ShowroomStandDef[];
+  restaurants: RestaurantCounterDef[];
+  boutiques: MallBoutiqueDef[];
   bridges: BridgeSpan[];
   rivers: RiverChannel[];
   clusters: ZoneCluster[];
@@ -561,19 +1200,26 @@ export interface WorldBuildResult {
   legalVenues: LegalVenueDef[];
   shelterAwnings: ShelterAwning[];
   sirenBeacons: AnimatedBeaconPair[];
+  expressTrain: THREE.Object3D | null;
+  propertyMarkers: Array<{
+    propertyId: string;
+    x: number;
+    z: number;
+    group: THREE.Group;
+    houseIcon: THREE.Group;
+    mat: THREE.MeshStandardMaterial;
+    ringMat: THREE.MeshBasicMaterial;
+  }>;
+  styleShopPos: { x: number; z: number };
+  hospitalPos: { x: number; z: number };
+  lootableStores: LootableStore[];
+  railGates: RailCrossingGate[];
+  hospitalHealRing: THREE.Object3D | null;
+  hospitalHealIcon: THREE.Object3D | null;
 }
 
 export function getUpazilaAt(x: number, z: number): UpazilaId {
-  if (x < 103) {
-    return z < -82 ? 'rupganj' : 'sadar';
-  }
-  if (z < -72) {
-    return 'araihazar';
-  }
-  if (x < 186 && z > 22) {
-    return 'bandar';
-  }
-  return 'sonargaon';
+  return getMegaUpazilaAt(x, z);
 }
 
 export function getBridgeElevation(bridges: BridgeSpan[], x: number, z: number): number | null {
@@ -600,6 +1246,12 @@ export function buildNarayanganjDistrict(
 ): WorldBuildResult {
   const colliders: BoxCollider[] = [];
   const walkables: WalkableSurface[] = [];
+  const ramps: WalkableRamp[] = [];
+  const escalators: EscalatorDef[] = [];
+  const elevators: ElevatorDef[] = [];
+  const showroomStands: ShowroomStandDef[] = [];
+  const restaurants: RestaurantCounterDef[] = [];
+  const boutiques: MallBoutiqueDef[] = [];
   const bridges: BridgeSpan[] = [];
   const rivers: RiverChannel[] = [];
   const clusters: ZoneCluster[] = [];
@@ -622,8 +1274,8 @@ export function buildNarayanganjDistrict(
   const shelterAwnings: ShelterAwning[] = [];
   const sirenBeacons: AnimatedBeaconPair[] = [];
 
-  const bounds = { minX: -145, maxX: 378, minZ: -315, maxZ: 245 };
-  const islandCenter = { x: 342, z: 162, radius: 31 };
+  const bounds = { ...MEGA_WORLD_BOUNDS };
+  const islandCenter = { ...MAYADIP_ISLAND };
 
   // Shared PBR material palette with linear bump maps (keeps GPU draw-state switches lean across mobile & PC!)
   const brickBumpTex = texLib.createBrickBumpTexture(2, 2);
@@ -825,111 +1477,138 @@ export function buildNarayanganjDistrict(
   };
 
   // =========================================================================
-  // 1. BASE LANDMASSES & SHIMMERING RIVERS (Shitalakshya + Meghna!)
+  // 1. MASSIVE LANDMASSES & WIDENED RIVERS (Shitalakshya 120m + Meghna 400m!)
   // =========================================================================
-  const westLandMat = new THREE.MeshStandardMaterial({
-    map: texLib.createGrassTexture(26, 48),
+  const westLandMat = new THREE.MeshLambertMaterial({
+    map: texLib.createGrassTexture(64, 140),
     color: 0x9c9e86,
-    roughness: 0.97,
   });
-  const eastLandMat = new THREE.MeshStandardMaterial({
-    map: texLib.createGrassTexture(24, 48),
+  const eastLandMat = new THREE.MeshLambertMaterial({
+    map: texLib.createGrassTexture(42, 140),
     color: 0x8ea27a,
-    roughness: 0.97,
   });
 
-  // West Bank (Sadar, Fatullah & Rupganj: x = -280 .. 78)
-  const westBank = new THREE.Mesh(new THREE.BoxGeometry(358, 2.2, 860), westLandMat);
-  westBank.position.set(-101, -1.1, -30);
-  westBank.receiveShadow = true;
+  // West Bank (Sadar, Fatullah & Rupganj: x = -920 .. 390, z = -1720 .. 1560)
+  const westW = SHITALAKSHYA_MIN_X - -920;
+  const westBank = new THREE.Mesh(new THREE.BoxGeometry(westW, 2.2, 3280), westLandMat);
+  westBank.position.set(-920 + westW * 0.5, -1.1, -80);
   scene.add(westBank);
 
-  // East Bank (Bandar, Sonargaon & Araihazar: x = 128 .. 285)
-  const eastBank = new THREE.Mesh(new THREE.BoxGeometry(157, 2.2, 860), eastLandMat);
-  eastBank.position.set(206.5, -1.1, -30);
-  eastBank.receiveShadow = true;
-  scene.add(eastBank);
+  // East Bank split around Old Brahmaputra River (x = 768..818, z = -360..1580)
+  // 1) North-East Bank above Brahmaputra split (Kanchpur / Madanpur / Araihazar: z = -1720 .. -360)
+  const eastFullW = MEGHNA_MIN_X - SHITALAKSHYA_MAX_X;
+  const northEastD = BRAHMAPUTRA_START_Z - -1720;
+  const northEastBank = new THREE.Mesh(new THREE.BoxGeometry(eastFullW, 2.2, northEastD), eastLandMat);
+  northEastBank.position.set(SHITALAKSHYA_MAX_X + eastFullW * 0.5, -1.1, -1720 + northEastD * 0.5);
+  scene.add(northEastBank);
+
+  // 2) Bandar Bank (x = 510 .. 768, z = -360 .. 1560)
+  const southEastD = 1560 - BRAHMAPUTRA_START_Z;
+  const southEastCz = BRAHMAPUTRA_START_Z + southEastD * 0.5;
+  const bandarW = BRAHMAPUTRA_MIN_X - SHITALAKSHYA_MAX_X;
+  const bandarBank = new THREE.Mesh(new THREE.BoxGeometry(bandarW, 2.2, southEastD), eastLandMat);
+  bandarBank.position.set(SHITALAKSHYA_MAX_X + bandarW * 0.5, -1.1, southEastCz);
+  scene.add(bandarBank);
+
+  // 3) Sonargaon Bank (x = 818 .. 1180, z = -360 .. 1560)
+  const sonargaonW = MEGHNA_MIN_X - BRAHMAPUTRA_MAX_X;
+  const sonargaonBank = new THREE.Mesh(new THREE.BoxGeometry(sonargaonW, 2.2, southEastD), eastLandMat);
+  sonargaonBank.position.set(BRAHMAPUTRA_MAX_X + sonargaonW * 0.5, -1.1, southEastCz);
+  scene.add(sonargaonBank);
 
   // Far horizon shoreline beyond Meghna River so there's never an abrupt void
-  const farEastBank = new THREE.Mesh(new THREE.BoxGeometry(220, 2.0, 920), eastLandMat);
-  farEastBank.position.set(530, -1.0, -30);
+  const farEastBank = new THREE.Mesh(new THREE.BoxGeometry(620, 2.0, 3400), eastLandMat);
+  farEastBank.position.set(MEGHNA_MAX_X + 310, -1.0, -80);
   scene.add(farEastBank);
 
   // Riverbank riprap concrete embankment walls with algae belt & dark tidal waterline
-  const bankMat = new THREE.MeshStandardMaterial({
-    map: texLib.createEmbankmentTexture(72, 1),
-    bumpMap: concreteBumpTex,
-    bumpScale: 0.04,
-    roughness: 0.94,
+  const bankMat = new THREE.MeshLambertMaterial({
+    map: texLib.createEmbankmentTexture(220, 1),
   });
-  for (const bx of [78, 128, 285]) {
-    const emb = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.2, 860), bankMat);
-    emb.position.set(bx, -1.02, -30);
-    emb.receiveShadow = true;
+  for (const bx of [SHITALAKSHYA_MIN_X, SHITALAKSHYA_MAX_X, MEGHNA_MIN_X]) {
+    const emb = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.2, 3280), bankMat);
+    emb.position.set(bx, -1.02, -80);
     scene.add(emb);
   }
+  // Old Brahmaputra concrete riprap embankments (z = -360 .. 1560)
+  const brahmaBankMat = new THREE.MeshLambertMaterial({
+    map: texLib.createEmbankmentTexture(120, 1),
+  });
+  for (const bx of [BRAHMAPUTRA_MIN_X, BRAHMAPUTRA_MAX_X]) {
+    const emb = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.2, southEastD), brahmaBankMat);
+    emb.position.set(bx, -1.02, southEastCz);
+    scene.add(emb);
+  }
+  const brahmaHead = new THREE.Mesh(
+    new THREE.BoxGeometry(BRAHMAPUTRA_MAX_X - BRAHMAPUTRA_MIN_X + 2, 2.2, 1.8),
+    brahmaBankMat
+  );
+  brahmaHead.position.set(BRAHMAPUTRA_CENTER_X, -1.02, BRAHMAPUTRA_START_Z);
+  scene.add(brahmaHead);
 
-  // Authentic alluvial Shitalakshya River (x: 78..128) & Meghna River (x: 285..428) GLSL water shader
+  // Authentic alluvial Shitalakshya (390..510), Old Brahmaputra (768..818) & Meghna (1180..1580) GLSL water
   const initFogColor = new THREE.Color('#cc8b5e');
-  const addRiver = (id: string, minX: number, maxX: number, waterY: number) => {
+  const addRiver = (
+    id: string,
+    minX: number,
+    maxX: number,
+    waterY: number,
+    minZ = -1740,
+    maxZ = 1580
+  ) => {
     const w = maxX - minX;
-    const { material, uniforms } = createBangladeshiRiverMaterial(minX, maxX, initFogColor, 0.0035);
+    const len = maxZ - minZ;
+    const { material, uniforms } = createBangladeshiRiverMaterial(minX, maxX, initFogColor, 0.0028);
     riverUniforms.push(uniforms);
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w + 6, 920, 10, 48), material);
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w + 8, len, 10, Math.max(16, Math.round(len / 52))), material);
     plane.rotation.x = -Math.PI / 2;
-    plane.position.set((minX + maxX) / 2, waterY, -30);
+    plane.position.set((minX + maxX) / 2, waterY, (minZ + maxZ) / 2);
     scene.add(plane);
-    rivers.push({ id, minX, maxX, minZ: -460, maxZ: 430, waterY });
+    rivers.push({ id, minX, maxX, minZ, maxZ, waterY });
   };
-  addRiver('shitalakshya', 78, 128, -1.15);
-  addRiver('meghna', 285, 428, -1.15);
+  addRiver('shitalakshya', SHITALAKSHYA_MIN_X, SHITALAKSHYA_MAX_X, -1.15);
+  addRiver('brahmaputra', BRAHMAPUTRA_MIN_X, BRAHMAPUTRA_MAX_X, -1.15, BRAHMAPUTRA_START_Z, 1580);
+  addRiver('meghna', MEGHNA_MIN_X, MEGHNA_MAX_X, -1.15);
+
+  // Pagla Buriganga Western Cove basin (visual GLSL water surface for Mary Anderson Floating Restaurant)
+  const coveW = BURIGANGA_COVE.maxX - BURIGANGA_COVE.minX;
+  const coveD = BURIGANGA_COVE.maxZ - BURIGANGA_COVE.minZ;
+  const coveCx = (BURIGANGA_COVE.minX + BURIGANGA_COVE.maxX) * 0.5;
+  const coveCz = (BURIGANGA_COVE.minZ + BURIGANGA_COVE.maxZ) * 0.5;
+  const coveWater = createBangladeshiRiverMaterial(BURIGANGA_COVE.minX, BURIGANGA_COVE.maxX, initFogColor, 0.0028);
+  riverUniforms.push(coveWater.uniforms);
+  const covePlane = new THREE.Mesh(new THREE.PlaneGeometry(coveW, coveD, 8, 8), coveWater.material);
+  covePlane.rotation.x = -Math.PI / 2;
+  covePlane.position.set(coveCx, 0.025, coveCz);
+  scene.add(covePlane);
+  const coveRimMat = new THREE.MeshLambertMaterial({ color: 0x6f685c });
+  const coveEastRim = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.45, coveD + 2), coveRimMat);
+  coveEastRim.position.set(BURIGANGA_COVE.maxX + 0.6, 0.14, coveCz);
+  scene.add(coveEastRim);
 
   // Mayadip Island in the Meghna River!
-  const beachMat = new THREE.MeshStandardMaterial({ color: 0xbba67c, roughness: 0.95 });
-  const mayadipBeach = new THREE.Mesh(new THREE.CylinderGeometry(31, 35, 1.5, 28), beachMat);
+  const beachMat = new THREE.MeshLambertMaterial({ color: 0xbba67c });
+  const mayadipBeach = new THREE.Mesh(new THREE.CylinderGeometry(34, 39, 1.5, 14), beachMat);
   mayadipBeach.position.set(islandCenter.x, -0.58, islandCenter.z);
-  mayadipBeach.receiveShadow = true;
   scene.add(mayadipBeach);
 
-  const mayadipTurf = new THREE.Mesh(new THREE.CylinderGeometry(24, 26, 0.35, 24), grassMat);
+  const mayadipTurf = new THREE.Mesh(new THREE.CylinderGeometry(26, 29, 0.35, 14), grassMat);
   mayadipTurf.position.set(islandCenter.x, 0.16, islandCenter.z);
-  mayadipTurf.receiveShadow = true;
   scene.add(mayadipTurf);
-  minimapParks.push({ x: islandCenter.x, z: islandCenter.z, w: 50, d: 50, color: '#458046' });
 
   // =========================================================================
-  // 2. CONNECTED HIGHWAY & ROAD NETWORK ACROSS ALL 5 UPAZILAS
+  // 2. LEGACY COMPACT ROAD STUB (Replaced by buildMegaHighwaysAndScenery below)
   // =========================================================================
-  const roadBumpNS = texLib.createAsphaltBumpTexture(2, 14);
-  const roadBumpEW = texLib.createAsphaltBumpTexture(14, 2);
   const addHighway = (
-    x: number,
-    z: number,
-    w: number,
-    d: number,
-    axis: 'NS' | 'EW',
-    lanes: 2 | 4 = 2,
-    color = '#3b3e45'
+    _x: number,
+    _z: number,
+    _w: number,
+    _d: number,
+    _axis: 'NS' | 'EW',
+    _lanes: 2 | 4 = 2,
+    _color = '#3b3e45'
   ) => {
-    const length = axis === 'NS' ? d : w;
-    const hTex = texLib.createHighwayTexture(1, Math.max(1, Math.round(length / 18)), lanes);
-    if (axis === 'EW') {
-      hTex.rotation = Math.PI / 2;
-      hTex.center.set(0.5, 0.5);
-    }
-    const mat = new THREE.MeshStandardMaterial({
-      map: hTex,
-      bumpMap: axis === 'NS' ? roadBumpNS : roadBumpEW,
-      bumpScale: 0.028,
-      roughness: 0.91,
-      metalness: 0.03,
-    });
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(x, 0.03, z);
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-    minimapRoads.push({ x, z, w, d, color });
+    // Intentionally empty — full wide 4/6-lane multi-lane highway network is built in megaHighways.ts
   };
 
   // N-S Main Spine: Adamjee EPZ (+215) -> Fatullah -> Chashara (0) -> Rupganj 4-Lane Expressway (-300)
@@ -969,45 +1648,38 @@ export function buildNarayanganjDistrict(
   addHighway(206, -178, 156, 10, 'EW', 2);
   addHighway(224, -142, 8, 72, 'NS', 2, '#695b49'); // Rustic village brick lane!
 
+  // A.C. Dhar Road (Kalir Bazar & Swarnapatti gold street) & 1 No. Rail Gate N-S connector
+  addHighway(-26, 59, 48, 8.6, 'EW', 2, '#3d3935');
+  addHighway(42, 21, 9, 42, 'NS', 2);
+
   // Chashara Roundabout Asphalt Plaza
   const plazaDisc = new THREE.Mesh(
-    new THREE.CylinderGeometry(19, 19, 0.05, 32),
-    new THREE.MeshStandardMaterial({
+    new THREE.CylinderGeometry(19, 19, 0.05, 12),
+    new THREE.MeshLambertMaterial({
       map: texLib.createAsphaltTexture(3, 3),
-      bumpMap: texLib.createAsphaltBumpTexture(3, 3),
-      bumpScale: 0.028,
-      roughness: 0.91,
     })
   );
   plazaDisc.position.set(0, 0.015, 0);
-  plazaDisc.receiveShadow = true;
   scene.add(plazaDisc);
 
-  // Chashara Footpath Corner for Mamar Tong Dokan with weathered yellow/black kerb trim
+  // Chashara Footpath Corner for Mamar Tong Dokan (trimmed south at z=30.2 to clear railway track z=32.95)
   const tongSlab = new THREE.Mesh(
-    new THREE.BoxGeometry(26, 0.16, 26),
-    new THREE.MeshStandardMaterial({
-      map: texLib.createFootpathTexture(6, 6),
-      bumpMap: texLib.createFootpathBumpTexture(6, 6),
-      bumpScale: 0.024,
-      roughness: 0.91,
+    new THREE.BoxGeometry(26, 0.16, 21.2),
+    new THREE.MeshLambertMaterial({
+      map: texLib.createFootpathTexture(6, 5),
     })
   );
-  tongSlab.position.set(22, 0.08, 22);
-  tongSlab.receiveShadow = true;
+  tongSlab.position.set(22, 0.08, 19.6);
   scene.add(tongSlab);
-  const kerbMat = new THREE.MeshStandardMaterial({
+  const kerbMat = new THREE.MeshLambertMaterial({
     map: texLib.createKerbTexture(14),
-    roughness: 0.88,
   });
   const kerbN = new THREE.Mesh(new THREE.BoxGeometry(26.15, 0.18, 0.24), kerbMat);
   kerbN.position.set(22, 0.09, 9.02);
-  kerbN.receiveShadow = true;
-  const kerbW = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 26.15), kerbMat);
-  kerbW.position.set(9.02, 0.09, 22);
-  kerbW.receiveShadow = true;
+  const kerbW = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 21.35), kerbMat);
+  kerbW.position.set(9.02, 0.09, 19.6);
   scene.add(kerbN, kerbW);
-  walkables.push({ minX: 9, maxX: 35, minZ: 9, maxZ: 35, height: 0.16, material: 'concrete' });
+  walkables.push({ minX: 9, maxX: 35, minZ: 9, maxZ: 30.2, height: 0.16, material: 'concrete' });
 
   // =========================================================================
   // 3. SHARED REFS & MAMAR TONG DOKAN (Hero starting landmark beside Chashara!)
@@ -1047,13 +1719,15 @@ export function buildNarayanganjDistrict(
     poleWireAnchors: [],
   };
 
-  managedLights.push({
-    light: tong.pointLight,
-    worldX: tongX,
-    worldZ: tongZ,
-    dayIntensity: 14,
-    nightIntensity: 40,
-  });
+  if (tong.pointLight) {
+    managedLights.push({
+      light: tong.pointLight,
+      worldX: tongX,
+      worldZ: tongZ,
+      dayIntensity: 14,
+      nightIntensity: 40,
+    });
+  }
 
   const lCtx: LandmarkBuildContext = {
     texLib,
@@ -1077,7 +1751,24 @@ export function buildNarayanganjDistrict(
     grassMat,
   };
 
-  // Helper to add a glowing landmark signboard + optional warm managed PointLight
+  // GPU Instancing queues (flushed into ultra-fast THREE.InstancedMesh batches at end of build!)
+  const treeQueue: Array<{ x: number; z: number; sc: number; isFlame: boolean; baseY: number; rotY: number }> = [];
+  const palmQueue: Array<{ x: number; z: number; h: number; baseY: number; rotY: number }> = [];
+  const poleQueue: Array<{ x: number; z: number; armRotY: number; hasTransformer: boolean }> = [];
+  const cityBlockQueue: Array<{
+    x: number;
+    z: number;
+    w: number;
+    d: number;
+    h: number;
+    rotY: number;
+    tintHex: number;
+    addCollider?: boolean;
+  }> = [];
+  const cableLineVerts: number[] = [];
+  void cableMat;
+
+  // Helper to add a glowing landmark signboard (zero PointLights — crisp self-lit emissive canvas texture!)
   const placeSign = (
     parent: THREE.Group,
     x: number,
@@ -1088,7 +1779,7 @@ export function buildNarayanganjDistrict(
     sub: string,
     bg: string,
     accent: string,
-    addLight = false
+    _addLight = false
   ) => {
     const sp = createGlowingSignpost(
       { bn, en, sub, bg, border: accent, text: '#ffffff', accent },
@@ -1100,32 +1791,43 @@ export function buildNarayanganjDistrict(
     sp.position.set(x, 0, z);
     sp.rotation.y = rotY;
     parent.add(sp);
-    if (addLight) {
-      const pl = new THREE.PointLight(new THREE.Color(accent), 0, 26, 1.45);
-      pl.position.set(x, 4.6, z);
-      scene.add(pl);
-      managedLights.push({ light: pl, worldX: x, worldZ: z, dayIntensity: 0, nightIntensity: 32 });
+  };
+
+  const addTree = (_parent: THREE.Group, x: number, z: number, sc = 1, isFlame = false, baseY = 0) => {
+    treeQueue.push({ x, z, sc, isFlame, baseY, rotY: x * 0.4 + z * 0.2 });
+  };
+
+  const addPalm = (_parent: THREE.Group, x: number, z: number, h = 11, baseY = 0) => {
+    palmQueue.push({ x, z, h, baseY, rotY: x + z });
+  };
+
+  // Multi-strand sagging black overhead electric + ISP telecom cables merged into 1 single LineSegments draw call!
+  const appendCatenaryLine = (
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    sag: number
+  ) => {
+    const steps = 6;
+    for (let s = 0; s < steps; s++) {
+      const t0 = s / steps;
+      const t1 = (s + 1) / steps;
+      cableLineVerts.push(
+        ax + (bx - ax) * t0,
+        ay + (by - ay) * t0 - Math.sin(t0 * Math.PI) * sag,
+        az + (bz - az) * t0,
+        ax + (bx - ax) * t1,
+        ay + (by - ay) * t1 - Math.sin(t1 * Math.PI) * sag,
+        az + (bz - az) * t1
+      );
     }
   };
 
-  const addTree = (parent: THREE.Group, x: number, z: number, sc = 1, isFlame = false, baseY = 0) => {
-    const t = createMangoTree(barkMat, shadowTex, sc, isFlame, treeMats);
-    t.position.set(x, baseY, z);
-    t.rotation.y = x * 0.4 + z * 0.2;
-    parent.add(t);
-  };
-
-  const addPalm = (parent: THREE.Group, x: number, z: number, h = 11, baseY = 0) => {
-    const { group, crown } = createPalmTree(barkMat, h, treeMats);
-    group.position.set(x, baseY, z);
-    group.rotation.y = x + z;
-    parent.add(group);
-    refs.palmCrowns.push(crown);
-  };
-
-  // Multi-strand 3D sagging black overhead electric + ISP telecom cable span helper
   const addCableSpan = (
-    parent: THREE.Group,
+    _parent: THREE.Group,
     ax: number,
     az: number,
     bx: number,
@@ -1136,99 +1838,85 @@ export function buildNarayanganjDistrict(
     const dx = bx - ax;
     const dz = bz - az;
     const len = Math.hypot(dx, dz) || 1;
-    // Perpendicular horizontal vector for cross-arm insulator spacing
     const px = -dz / len;
     const pz = dx / len;
-    const sagScale = Math.min(1.6, len / 22);
+    const sagScale = Math.min(1.55, len / 22);
 
-    // 3 upper 11kV power lines along cross-arm
     const offsets = dense ? [-0.62, 0, 0.62] : [-0.48, 0.48];
     for (let i = 0; i < offsets.length; i++) {
       const o = offsets[i];
-      const a = new THREE.Vector3(ax + px * o, topY + (i === 1 ? 0.08 : 0), az + pz * o);
-      const b = new THREE.Vector3(bx + px * o, topY + (i === 1 ? 0.08 : 0), bz + pz * o);
-      parent.add(createCatenaryCable(a, b, (0.72 + (i % 2) * 0.14) * sagScale, 0.022, cableMat));
+      const yTop = topY + (i === 1 ? 0.08 : 0);
+      appendCatenaryLine(
+        ax + px * o,
+        yTop,
+        az + pz * o,
+        bx + px * o,
+        yTop,
+        bz + pz * o,
+        (0.72 + (i % 2) * 0.14) * sagScale
+      );
     }
 
-    // Lower drooping black ISP/fiber-optic bundle(s) — iconic Bangladeshi street silhouette!
-    parent.add(
-      createCatenaryCable(
-        new THREE.Vector3(ax + px * 0.14, 5.55, az + pz * 0.14),
-        new THREE.Vector3(bx + px * 0.14, 5.55, bz + pz * 0.14),
-        1.22 * sagScale,
-        0.036,
-        cableMat
-      )
+    // Lower drooping black ISP/fiber-optic bundle — iconic Bangladeshi street silhouette
+    appendCatenaryLine(
+      ax + px * 0.14,
+      5.55,
+      az + pz * 0.14,
+      bx + px * 0.14,
+      5.55,
+      bz + pz * 0.14,
+      1.22 * sagScale
     );
     if (dense) {
-      parent.add(
-        createCatenaryCable(
-          new THREE.Vector3(ax - px * 0.22, 5.18, az - pz * 0.22),
-          new THREE.Vector3(bx - px * 0.22, 5.18, bz - pz * 0.22),
-          1.52 * sagScale,
-          0.028,
-          cableMat
-        )
+      appendCatenaryLine(
+        ax - px * 0.22,
+        5.18,
+        az - pz * 0.22,
+        bx - px * 0.22,
+        5.18,
+        bz - pz * 0.22,
+        1.52 * sagScale
       );
     }
   };
 
-  // Authentic concrete utility pole + sagging overhead cable corridor helper (distance-culled via cluster detailGroup)
+  // GPU-instanced concrete utility pole + merged overhead cable corridor
   const addPoleCorridor = (
     parent: THREE.Group,
     pts: ReadonlyArray<readonly [number, number]>,
     armRotY: number,
     transformerIndex = -1,
-    lightStride = 0
+    _lightStride = 0
   ) => {
     let prevX = 0;
     let prevZ = 0;
-    let prevY = 6.95;
+    const wireY = 6.95;
     pts.forEach(([px, pz], idx) => {
-      const addLight = lightStride > 0 && idx % lightStride === 0;
-      const p = createStreetPole(
-        lampGlowTex,
-        addLight,
-        idx === transformerIndex,
-        armRotY,
-        poleConcreteMat
-      );
-      p.group.position.set(px, 0, pz);
-      parent.add(p.group);
-      refs.lampBulbMats.push(p.bulbMat);
-      refs.lampGlowSprites.push(p.glowSprite);
-      if (p.pointLight) {
-        managedLights.push({
-          light: p.pointLight,
-          worldX: px,
-          worldZ: pz,
-          dayIntensity: 0,
-          nightIntensity: 24,
-        });
-      }
+      poleQueue.push({ x: px, z: pz, armRotY, hasTransformer: idx === transformerIndex });
       if (idx > 0) {
-        addCableSpan(parent, prevX, prevZ, px, pz, prevY, false);
+        addCableSpan(parent, prevX, prevZ, px, pz, wireY, false);
       }
       prevX = px;
       prevZ = pz;
-      prevY = p.wireHeight;
     });
   };
 
   // =========================================================================
-  // 4. TWO GRAND SHITALAKSHYA RIVER BRIDGES (Always visible macro links!)
+  // 4. FIVE REALISTIC RIVER BRIDGES (3 Shitalakshya + 2 Old Brahmaputra!)
   // =========================================================================
   const registerBridge = (
     id: string,
+    xCenter: number,
     zCenter: number,
+    spanLen: number,
+    width: number,
+    deckY: number,
+    rampLen: number,
     bn: string,
     en: string,
-    sub: string
+    sub: string,
+    mapColor = '#dc4545'
   ) => {
-    const spanLen = 78; // Spans x = 64..142 seamlessly covering river x = 78..128!
-    const width = 12.6;
-    const deckY = 4.5;
-    const rampLen = 19;
     const bMesh = createShitalakshyaBridge(spanLen, width, deckY, rampLen, lCtx, {
       bn,
       en,
@@ -1238,33 +1926,85 @@ export function buildNarayanganjDistrict(
       text: '#ffffff',
       accent: '#ffd24c',
     });
-    bMesh.position.set(103, 0, zCenter);
+    bMesh.position.set(xCenter, 0, zCenter);
     scene.add(bMesh);
     bridges.push({
       id,
       zCenter,
       halfWidth: width / 2,
-      xStart: 103 - spanLen / 2,
-      xEnd: 103 + spanLen / 2,
+      xStart: xCenter - spanLen / 2,
+      xEnd: xCenter + spanLen / 2,
       deckY,
       rampLen,
     });
-    minimapRoads.push({ x: 103, z: zCenter, w: spanLen, d: width, color: '#b83c3c' });
+    minimapRoads.push({ x: xCenter, z: zCenter, w: spanLen, d: width, color: mapColor });
   };
 
+  // 3 Major Shitalakshya River Bridges (spanning x = 370..530, river 390..510)
+  // Note: Central Sadar <-> Bandar at z = 68 uses live Ferry Ghat matching real Narayanganj!
   registerBridge(
-    'bridge_main',
-    0,
-    'শীতলক্ষ্যা সেতু',
-    'SHITALAKSHYA BRIDGE',
-    'SADAR ↔ BANDAR · SONARGAON'
+    'bridge_kanchpur',
+    SHITALAKSHYA_CENTER_X,
+    BRIDGE_KANCHPUR_Z,
+    160,
+    22.0,
+    6.2,
+    28,
+    'কাঁচপুর সেতু (৬-লেন)',
+    'KANCHPUR BRIDGE (N1)',
+    'DHAKA–CHATTOGRAM HIGHWAY'
   );
   registerBridge(
-    'bridge_north',
-    -178,
-    'কাঞ্চন / রূপগঞ্জ সেতু',
-    'RUPGANJ–ARAIHAZAR BRIDGE',
+    'bridge_kanchan',
+    SHITALAKSHYA_CENTER_X,
+    BRIDGE_KANCHAN_Z,
+    160,
+    16.5,
+    6.2,
+    28,
+    'কাঞ্চন সেতু (৪-লেন)',
+    'KANCHAN BRIDGE (300FT)',
     'BHULTA GAUSIA ↔ ARAIHAZAR'
+  );
+  registerBridge(
+    'bridge_third',
+    SHITALAKSHYA_CENTER_X,
+    BRIDGE_THIRD_SHITALAKSHYA_Z,
+    160,
+    16.5,
+    6.2,
+    28,
+    '৩য় শীতলক্ষ্যা সেতু (নাসিম ওসমান)',
+    '3RD SHITALAKSHYA BRIDGE',
+    'SADAR ↔ BANDAR & SABDI'
+  );
+
+  // 2 Old Brahmaputra River Crossings (spanning x = 752..834, river 768..818)
+  registerBridge(
+    'bridge_langalband',
+    BRAHMAPUTRA_CENTER_X,
+    0,
+    82,
+    14.0,
+    3.8,
+    16,
+    'লাঙ্গলবন্দ সেতু',
+    'LANGALBAND BRIDGE',
+    'OLD BRAHMAPUTRA · TO PANAM NAGAR',
+    '#ea580c'
+  );
+  registerBridge(
+    'bridge_sabdi',
+    BRAHMAPUTRA_CENTER_X,
+    BRIDGE_THIRD_SHITALAKSHYA_Z,
+    82,
+    10.0,
+    3.8,
+    16,
+    'সাবদী–সোনারগাঁও সেতু',
+    'SABDI–SONARGAON BRIDGE',
+    'OLD BRAHMAPUTRA CROSSING',
+    '#ea580c'
   );
 
   // =========================================================================
@@ -1287,14 +2027,11 @@ export function buildNarayanganjDistrict(
     true
   );
 
-  // Chashara Neighborhood Apartments + Shops & Electric Wires (keeps rich Turn-1 vibe!)
+  // Hero Chashara Shopfront Buildings (with custom Bengali signboards!)
   const sadarBuildings: Array<[number, number, number, number, number, boolean, number, string?, string?]> = [
     [34, 24, 12, 9.5, 4, true, 0, 'ভাই ভাই স্টোর', 'VAI VAI STORE'],
-    [22, 39, 11, 9.5, 5, false, 0],
     [-22, 24, 11, 9.5, 4, false, 3, 'বিক্রমপুর বেকারি', 'BIKRAMPUR BAKERY'],
-    [-24, 58, 12, 10, 5, true, 1],
     [18, 92, 12, 10, 4, false, 4, 'ঢাকা ফার্মেসি', 'NARAYANGANJ PHARMACY'],
-    [18, -22, 10.5, 9, 5, false, 1],
   ];
   sadarBuildings.forEach(([x, z, w, d, f, br, st, bn, en], i) => {
     const b = createBuilding(
@@ -1338,7 +2075,48 @@ export function buildNarayanganjDistrict(
     minimapBuildings.push({ x, z, w, d, color: br ? '#8d5342' : '#7a756c' });
   });
 
-  // Concrete utility poles + dense sagging 3D black electric & ISP cables framing Chashara Square
+  // Repeated residential & commercial mid-rise city blocks batched via GPU InstancedMesh!
+  const instancedBlockSpecs: Array<[number, number, number, number, number, number, number, boolean]> = [
+    // Relocated clear of Railway Corridor (z=32.95), 1 No. Rail Gate (x=42), and Swarnapatti (z=59)
+    [22, 82, 11, 9.5, 15.5, 0, 0xd8cbb6, true],
+    [-78, 56, 12, 10, 15.8, 0, 0xb6725a, true],
+    [18, -22, 10.5, 9, 15.2, 0, 0xd8b88a, true],
+    // Dense authentic Bangladeshi urban skyline blocks flanking Sadar, Fatullah, Bandar & Rupganj
+    [56, 20, 11, 9, 12.8, 0, 0xb8c7bc, true],
+    [46, 86, 12, 10, 14.5, 0, 0xd1b398, true],
+    [32, 82, 10, 9, 11.8, 0, 0xbfa388, true],
+    [-78, 108, 11, 9, 13.4, 0, 0xb6c2cc, true],
+    [46, 118, 12, 9.5, 15.0, 0, 0xc99c87, true],
+    [-26, 112, 11, 9.5, 12.6, 0, 0xd6cab6, true],
+    [-26, 134, 12, 10, 14.2, 0, 0xb26d56, true],
+    [36, 126, 11, 9, 13.0, 0, 0xc3cfc5, true],
+    [24, 184, 12, 9.5, 14.0, 0, 0xcbb89d, true],
+    [42, 182, 11, 9, 11.6, 0, 0xaab8c4, true],
+    [168, 26, 11, 9, 11.5, 0, 0xd5c7b2, true],
+    [168, 48, 12, 9.5, 12.8, 0, 0xc49a84, true],
+    [168, 90, 11, 9, 11.2, 0, 0xbacbbd, true],
+    [168, 132, 11, 9.5, 12.4, 0, 0xd4b98f, true],
+    [186, -24, 10.5, 9, 11.0, 0, 0xb9745d, true],
+    [186, -54, 11, 9, 12.2, 0, 0xd2c6b2, true],
+    [-72, -160, 12, 9.5, 13.2, 0, 0xb9c4cd, true],
+    [28, -206, 11, 9, 12.6, 0, 0xcfb99b, true],
+  ];
+  for (const [bx, bz, bw, bd, bh, brot, btint, addCol] of instancedBlockSpecs) {
+    cityBlockQueue.push({ x: bx, z: bz, w: bw, d: bd, h: bh, rotY: brot, tintHex: btint, addCollider: addCol });
+    if (addCol) {
+      colliders.push({
+        minX: bx - bw / 2,
+        maxX: bx + bw / 2,
+        minZ: bz - bd / 2,
+        maxZ: bz + bd / 2,
+        maxY: bh + 1.0,
+        kind: 'building',
+      });
+    }
+    minimapBuildings.push({ x: bx, z: bz, w: bw, d: bd, color: '#7a756c' });
+  }
+
+  // GPU-instanced concrete utility poles + merged sagging black electric & ISP cables framing Chashara Square
   const chasharaPoles: Array<[number, number, number]> = [
     [10, 12, -Math.PI * 0.7],
     [-10, 12, Math.PI * 0.7],
@@ -1349,17 +2127,8 @@ export function buildNarayanganjDistrict(
     [36, 9, Math.PI],
     [-28, 9, Math.PI],
   ];
-  const poleVecs: THREE.Vector3[] = [];
   chasharaPoles.forEach(([px, pz, rot], idx) => {
-    const p = createStreetPole(lampGlowTex, idx < 2, idx === 1, rot, poleConcreteMat);
-    p.group.position.set(px, 0, pz);
-    clChashara.detailGroup.add(p.group);
-    refs.lampBulbMats.push(p.bulbMat);
-    refs.lampGlowSprites.push(p.glowSprite);
-    if (p.pointLight) {
-      managedLights.push({ light: p.pointLight, worldX: px, worldZ: pz, dayIntensity: 0, nightIntensity: 26 });
-    }
-    poleVecs.push(new THREE.Vector3(px, p.wireHeight, pz));
+    poleQueue.push({ x: px, z: pz, armRotY: rot, hasTransformer: idx === 1 });
   });
   for (const [a, b] of [
     [0, 4],
@@ -1371,11 +2140,11 @@ export function buildNarayanganjDistrict(
   ] as const) {
     addCableSpan(
       clChashara.detailGroup,
-      poleVecs[a].x,
-      poleVecs[a].z,
-      poleVecs[b].x,
-      poleVecs[b].z,
-      poleVecs[a].y,
+      chasharaPoles[a][0],
+      chasharaPoles[a][1],
+      chasharaPoles[b][0],
+      chasharaPoles[b][1],
+      6.95,
       true
     );
   }
@@ -1399,12 +2168,12 @@ export function buildNarayanganjDistrict(
   const minar = createShaheedMinar(lCtx);
   minar.position.set(-29, 0, -30);
   clShaheed.macroGroup.add(minar);
-  colliders.push({ minX: -37.5, maxX: -20.5, minZ: -35.5, maxZ: -26.5, maxY: 8, kind: 'building' });
+  colliders.push({ minX: -37.5, maxX: -20.5, minZ: -36.0, maxZ: -25.5, maxY: 8, kind: 'building' });
   minimapBuildings.push({ x: -29, z: -30, w: 18, d: 12, color: '#e5e0d5' });
   placeSign(
     clShaheed.macroGroup,
     -29,
-    -15.5,
+    -13.2,
     0,
     'কেন্দ্রীয় শহীদ মিনার',
     'CENTRAL SHAHEED MINAR',
@@ -1437,11 +2206,18 @@ export function buildNarayanganjDistrict(
   addTree(clTolaram.detailGroup, -94, -18, 1.2, false);
   addTree(clTolaram.detailGroup, -54, -18, 1.1, false);
 
-  // --- Chashara Railway Station (-68, 30) ---
+  // --- Chashara Railway Station (-68, 30) with Live Passing Express Train ---
   const clStation = makeCluster('sadar_station', 'sadar', -68, 30, 390, 220);
   const station = createRailwayStation(lCtx);
   station.position.set(-68, 0, 28);
   clStation.macroGroup.add(station);
+  const expressTrain = station.getObjectByName('express_train') ?? null;
+  if (expressTrain) {
+    // Reparent directly to scene so the train stays visible crossing 2 No. & 1 No. Rail Gates!
+    station.remove(expressTrain);
+    expressTrain.position.set(-68, 0.22, 32.95);
+    scene.add(expressTrain);
+  }
   colliders.push({ minX: -78, maxX: -58, minZ: 19, maxZ: 27, maxY: 6, kind: 'building' });
   minimapBuildings.push({ x: -68, z: 28, w: 26, d: 10, color: '#ca8a04' });
   placeSign(
@@ -1455,6 +2231,26 @@ export function buildNarayanganjDistrict(
     '#713f12',
     '#facc15'
   );
+
+  // --- Narayanganj Railway Corridor, 2 No. & 1 No. Rail Gates, Swarnapatti, Kalir Bazar & Hawker Stalls ---
+  const clSwarnapatti = makeCluster('sadar_swarnapatti', 'sadar', -26, 59, 380, 220);
+  const slCtx: StreetLifeContext = {
+    scene,
+    macroGroup: clSwarnapatti.macroGroup,
+    detailGroup: clSwarnapatti.detailGroup,
+    texLib,
+    shadowTex,
+    concreteMat,
+    ironMat,
+    colliders,
+    walkables,
+    minimapBuildings,
+    minimapRoads,
+    shelterAwnings,
+  };
+  const railGates = buildNarayanganjRailwayCorridor(slCtx);
+  const lootableStores = buildSwarnapattiAndKalirBazar(slCtx);
+  buildInstancedHawkerStallsAndCrowd(slCtx);
 
   // --- Sheikh Russell Park (40, -44) ---
   const clRussell = makeCluster('sadar_russell', 'sadar', 40, -44, 380, 220);
@@ -1499,17 +2295,18 @@ export function buildNarayanganjDistrict(
     '#fdba74'
   );
 
-  // West Ferry Ghat right on Shitalakshya Bank (x = 76, z = 68)
+  // West Ferry Ghat on Shitalakshya Bank (dedicated cluster so it shifts to x=386, z=68 facing Bandar Ghat!)
+  const clSadarFerry = makeCluster('sadar_ferry_west', 'sadar', 74, 68, 400, 220);
   const westGhat = createRiverGhat(lCtx, true);
   westGhat.position.set(74, 0, 68);
-  clHajiganj.macroGroup.add(westGhat);
+  clSadarFerry.macroGroup.add(westGhat);
   walkables.push({ minX: 70, maxX: 84, minZ: 62, maxZ: 74, height: -0.25, material: 'wood' });
   placeSign(
-    clHajiganj.macroGroup,
+    clSadarFerry.macroGroup,
     70,
     60,
     -Math.PI / 2,
-    'সদর / হাজীগঞ্জ ফেরি ঘাট',
+    'সদর / ৫ নং ফেরি ঘাট',
     'SADAR FERRY GHAT',
     'CROSS TO BANDAR GHAT',
     '#0c4a6e',
@@ -1690,10 +2487,18 @@ export function buildNarayanganjDistrict(
   garageVisuals.push(gChashara);
   colliders.push({ minX: -46.2, maxX: -31.8, minZ: 21.1, maxZ: 22.3, maxY: 5, kind: 'wall' });
   minimapBuildings.push({ x: -39, z: 16.5, w: 14, d: 11, color: '#06b6d4' });
-  const gChasharaLight = new THREE.PointLight(0x22d3ee, 0, 24, 1.4);
-  gChasharaLight.position.set(-39, 4.2, 14.5);
-  scene.add(gChasharaLight);
-  managedLights.push({ light: gChasharaLight, worldX: -39, worldZ: 14.5, dayIntensity: 10, nightIntensity: 38 });
+  const garageGlowTex = texLib.createSoftGlowTexture('#22d3ee');
+  const garageGlowMat = new THREE.MeshBasicMaterial({
+    map: garageGlowTex,
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const gChasharaGlow = new THREE.Mesh(new THREE.PlaneGeometry(11, 11), garageGlowMat);
+  gChasharaGlow.rotation.x = -Math.PI / 2;
+  gChasharaGlow.position.set(-39, 0.04, 14.5);
+  clChashara.macroGroup.add(gChasharaGlow);
   garages.push({
     id: 'garage_chashara',
     name: 'Chashara Auto Works',
@@ -1711,10 +2516,10 @@ export function buildNarayanganjDistrict(
   garageVisuals.push(gFatullah);
   colliders.push({ minX: 32.1, maxX: 33.4, minZ: 146.8, maxZ: 161.2, maxY: 5, kind: 'wall' });
   minimapBuildings.push({ x: 27.5, z: 154, w: 11, d: 14, color: '#06b6d4' });
-  const gFatullahLight = new THREE.PointLight(0x22d3ee, 0, 24, 1.4);
-  gFatullahLight.position.set(25, 4.2, 154);
-  scene.add(gFatullahLight);
-  managedLights.push({ light: gFatullahLight, worldX: 25, worldZ: 154, dayIntensity: 10, nightIntensity: 38 });
+  const gFatullahGlow = new THREE.Mesh(new THREE.PlaneGeometry(11, 11), garageGlowMat);
+  gFatullahGlow.rotation.x = -Math.PI / 2;
+  gFatullahGlow.position.set(25, 0.04, 154);
+  clThana.macroGroup.add(gFatullahGlow);
   garages.push({
     id: 'garage_fatullah',
     name: 'Fatullah Motor Garage',
@@ -1974,7 +2779,7 @@ export function buildNarayanganjDistrict(
       text: '#ffffff',
       accent: '#fde047',
     },
-    22,
+    26,
     lCtx
   );
   gantry1.position.set(0, 0, -92);
@@ -1990,7 +2795,7 @@ export function buildNarayanganjDistrict(
       text: '#ffffff',
       accent: '#fde047',
     },
-    22,
+    26,
     lCtx
   );
   gantry2.position.set(0, 0, -162);
@@ -1999,8 +2804,8 @@ export function buildNarayanganjDistrict(
   // Expressway median curb & palm trees for thrilling high-speed driving sense of velocity!
   for (let hz = -68; hz >= -285; hz -= 26) {
     if (Math.abs(hz + 178) < 16) continue;
-    addPalm(clExpress.detailGroup, -12.5, hz, 10.5);
-    addPalm(clExpress.detailGroup, 12.5, hz, 10.5);
+    addPalm(clExpress.detailGroup, -17.5, hz, 10.5);
+    addPalm(clExpress.detailGroup, 17.5, hz, 10.5);
   }
 
   // Bhulta Gausia Market (-46, -196)
@@ -2223,65 +3028,509 @@ export function buildNarayanganjDistrict(
   );
 
   // =========================================================================
-  // 10. FUNCTIONAL RIVER FERRIES & MAYADIP SPEEDBOAT!
+  // 9C. EXPANDED NARAYANGANJ CHRONICLES LANDMARKS, PROPERTIES & SCENIC HILLS
   // =========================================================================
-  // Shitalakshya Ferry (Hajiganj Ghat x=90 <-> Bandar Ghat x=116 at z=68)
+  const propertyMarkers: WorldBuildResult['propertyMarkers'] = [];
+
+  // Connecting side spurs for new landmarks (keeps roads clean & drivable)
+  addHighway(52, 35, 42, 8, 'EW', 2); // To 5 No. Ghat & Cargo
+  addHighway(-34, 84, 68, 8, 'EW', 2); // To Jollarpar Lake Park
+  addHighway(-42, 166, 84, 8, 'EW', 2); // To Panchabati BSCIC & Fatullah Garments
+  addHighway(22, 102, 44, 8, 'EW', 2); // To Nitaiganj Bazar
+  addHighway(22, -150, 44, 8, 'EW', 2); // To Jolshiri Luxury Duplex
+  addHighway(-104, -70, 28, 9, 'EW', 2, '#424752'); // Link Road ext. to SP Office
+  addHighway(-12, 214, 24, 8, 'EW', 2); // To Siddhirganj Thana
+
+  // --- Khanpur 300-Bed Hospital (58, -19) ---
+  const clHospital = makeCluster('sadar_khanpur_hosp', 'sadar', 58, -19, 380, 210);
+  const hosp = createKhanpurHospital(lCtx);
+  hosp.position.set(58, 0, -19);
+  clHospital.macroGroup.add(hosp);
+  const hospitalHealRing = hosp.getObjectByName('hospital_heal_ring') ?? null;
+  const hospitalHealIcon = hosp.getObjectByName('hospital_heal_icon') ?? null;
+  colliders.push({ minX: 46, maxX: 70, minZ: -24.5, maxZ: -13.5, maxY: 14, kind: 'building' });
+  minimapBuildings.push({ x: 58, z: -19, w: 24, d: 11, color: '#cbd5e1' });
+  placeSign(
+    clHospital.macroGroup,
+    58,
+    -9.8,
+    0,
+    'খানপুর ৩০০ শয্যা হাসপাতাল',
+    'KHANPUR 300-BED HOSPITAL',
+    'EMERGENCY · HEALTH REFILL',
+    '#7f1d1d',
+    '#fecaca'
+  );
+  shelterAwnings.push({ x: 58, z: -12.2, radius: 6, label: 'Khanpur Hospital Portico' });
+
+  // --- 5 No. Ghat Central River Port Terminal (68, 42) ---
+  const clFiveGhat = makeCluster('sadar_five_ghat', 'sadar', 68, 42, 420, 240);
+  const fivePort = createFiveNoGhatPort(lCtx);
+  fivePort.position.set(69, 0, 42);
+  clFiveGhat.macroGroup.add(fivePort);
+  colliders.push({ minX: 61, maxX: 70, minZ: 34, maxZ: 50, maxY: 6, kind: 'building' });
+  minimapBuildings.push({ x: 68, z: 42, w: 12, d: 20, color: '#3b82f6' });
+  placeSign(
+    clFiveGhat.macroGroup,
+    59,
+    42,
+    -Math.PI / 2,
+    '৫ নং ঘাট নদীবন্দর',
+    '5 NO. GHAT RIVER PORT',
+    'CENTRAL LAUNCH TERMINAL',
+    '#0c4a6e',
+    '#7dd3fc',
+    true
+  );
+
+  // --- Govt. Mohila College (-108, -24) ---
+  const clMohila = makeCluster('sadar_mohila', 'sadar', -108, -24, 380, 210);
+  const mohila = createZamindarPalace(lCtx, 'cream', 0.68);
+  mohila.position.set(-108, 0, -24);
+  clMohila.macroGroup.add(mohila);
+  colliders.push({ minX: -120, maxX: -96, minZ: -30, maxZ: -18, maxY: 9, kind: 'building' });
+  minimapBuildings.push({ x: -108, z: -24, w: 22, d: 10, color: '#d4c8b4' });
+  placeSign(
+    clMohila.macroGroup,
+    -102,
+    -10,
+    0,
+    'সরকারি মহিলা কলেজ',
+    'GOVT. MOHILA COLLEGE',
+    'CHASHARA · NARAYANGANJ',
+    '#581c87',
+    '#e9d5ff'
+  );
+  addTree(clMohila.detailGroup, -122, -16, 1.1, false);
+
+  // --- Jollarpar Lake Park (-62, 84) ---
+  const clJollarpar = makeCluster('sadar_jollarpar', 'sadar', -62, 84, 380, 210);
+  const jPark = createSheikhRussellPark(lCtx);
+  jPark.scale.set(0.86, 1, 0.84);
+  jPark.position.set(-62, 0, 84);
+  clJollarpar.macroGroup.add(jPark);
+  minimapParks.push({ x: -62, z: 84, w: 34, d: 30, color: '#2f6a3f' });
+  placeSign(
+    clJollarpar.macroGroup,
+    -44,
+    84,
+    Math.PI / 2,
+    'জল্লারপাড় লেক পার্ক',
+    'JOLLARPAR LAKE PARK',
+    'WALKWAY & URBAN LAKE',
+    '#064e3b',
+    '#6ee7b7'
+  );
+  addTree(clJollarpar.detailGroup, -78, 72, 1.15, true, 0.18);
+  addPalm(clJollarpar.detailGroup, -48, 96, 10.5, 0.18);
+
+  // --- Panchabati BSCIC Industrial Estate (-88, 160) ---
+  const clBscic = makeCluster('sadar_bscic', 'sadar', -88, 160, 420, 220);
+  const bscic = createAdamjeeEPZ(lCtx);
+  bscic.scale.set(0.75, 0.85, 0.78);
+  bscic.position.set(-90, 0, 160);
+  clBscic.macroGroup.add(bscic);
+  colliders.push({ minX: -108, maxX: -72, minZ: 148, maxZ: 172, maxY: 12, kind: 'building' });
+  minimapBuildings.push({ x: -90, z: 160, w: 32, d: 20, color: '#64748b' });
+  placeSign(
+    clBscic.macroGroup,
+    -70,
+    154,
+    Math.PI / 2,
+    'পঞ্চবটি বিসিক',
+    'PANCHABATI BSCIC',
+    'INDUSTRIAL EXPORT ZONE',
+    '#1e293b',
+    '#94a3b8'
+  );
+
+  // --- Nitaiganj Wholesale Bazar (48, 102) ---
+  const clNitaiganj = makeCluster('sadar_nitaiganj', 'sadar', 48, 102, 390, 210);
+  const nitai = createBhultaGausiaMarket(lCtx);
+  nitai.scale.set(0.78, 0.85, 0.82);
+  nitai.rotation.y = -Math.PI / 2;
+  nitai.position.set(50, 0, 102);
+  clNitaiganj.macroGroup.add(nitai);
+  colliders.push({ minX: 42, maxX: 58, minZ: 88, maxZ: 116, maxY: 11, kind: 'building' });
+  minimapBuildings.push({ x: 50, z: 102, w: 14, d: 24, color: '#b45309' });
+  placeSign(
+    clNitaiganj.macroGroup,
+    38,
+    102,
+    -Math.PI / 2,
+    'নিতাইগঞ্জ বাজার',
+    'NITAIGANJ WHOLESALE',
+    'HISTORIC TRADE HUB',
+    '#78350f',
+    '#fde68a'
+  );
+
+  // --- SP Office (Link Road West, -116, -92) ---
+  const clSpOffice = makeCluster('sadar_sp_office', 'sadar', -116, -92, 400, 210);
+  const spVis = createDcOffice(lCtx);
+  spVis.scale.set(0.76, 0.86, 0.8);
+  spVis.position.set(-116, 0, -90);
+  clSpOffice.macroGroup.add(spVis);
+  colliders.push({ minX: -128, maxX: -104, minZ: -98, maxZ: -82, maxY: 11, kind: 'building' });
+  minimapBuildings.push({ x: -116, z: -90, w: 22, d: 12, color: '#1e3a8a' });
+  placeSign(
+    clSpOffice.macroGroup,
+    -114,
+    -76,
+    0,
+    'পুলিশ সুপারের কার্যালয়',
+    'NARAYANGANJ SP OFFICE',
+    'DISTRICT POLICE HEADQUARTERS',
+    '#172554',
+    '#93c5fd'
+  );
+
+  // --- Siddhirganj Thana (-28, 214) ---
+  const clSiddhirganj = makeCluster('sadar_siddhirganj_thana', 'sadar', -28, 214, 400, 210);
+  const sThana = createFatullahThana(lCtx, sirenBeacons);
+  sThana.scale.setScalar(0.84);
+  sThana.rotation.y = Math.PI / 2;
+  sThana.position.set(-30, 0, 214);
+  clSiddhirganj.macroGroup.add(sThana);
+  colliders.push({ minX: -39, maxX: -21, minZ: 206, maxZ: 222, maxY: 8, kind: 'building' });
+  minimapBuildings.push({ x: -30, z: 214, w: 16, d: 14, color: '#1d4ed8' });
+  placeSign(
+    clSiddhirganj.macroGroup,
+    -18,
+    208,
+    Math.PI / 2,
+    'সিদ্ধিরগঞ্জ থানা',
+    'SIDDHIRGANJ THANA',
+    'POLICE STATION · PATROL UNIT',
+    '#1e3a8a',
+    '#bfdbfe'
+  );
+
+  // --- Chashara Style Shop / Fashion Boutique (-22, 16) ---
+  const styleShop = createStyleShop(lCtx);
+  styleShop.position.set(-22, 0, 14.5);
+  styleShop.rotation.y = Math.PI;
+  clChashara.macroGroup.add(styleShop);
+  colliders.push({ minX: -27.8, maxX: -16.2, minZ: 10.4, maxZ: 18.6, maxY: 7, kind: 'building' });
+  minimapBuildings.push({ x: -22, z: 14.5, w: 11.5, d: 8.2, color: '#be185d' });
+  placeSign(
+    clChashara.macroGroup,
+    -22,
+    8.2,
+    Math.PI,
+    'চাষাঢ়া স্টাইল শপ',
+    'STYLE SHOP & WARDROBE',
+    'OUTFITS & SHOWROOM',
+    '#831843',
+    '#fbcfe8'
+  );
+  shelterAwnings.push({ x: -22, z: 9.2, radius: 5, label: 'Style Shop Awning' });
+
+  // --- 4 Purchasable Property / Safehouse Buildings + Glowing Floating House Markers ---
+  const propPlacements: Array<{
+    id: string;
+    variant: 'cafe' | 'cargo' | 'garments' | 'duplex';
+    bx: number;
+    bz: number;
+    mx: number;
+    mz: number;
+    bn: string;
+    en: string;
+    sub: string;
+    cluster: ZoneCluster;
+    w: number;
+    d: number;
+  }> = [
+    {
+      id: 'prop_rooftop_cafe',
+      variant: 'cafe',
+      bx: 34,
+      bz: -20,
+      mx: 34,
+      mz: -13.2,
+      bn: 'চাষাঢ়া রুফটপ ক্যাফে',
+      en: 'CHASHARA ROOFTOP CAFE',
+      sub: '৳4,000 · +৳240/MIN',
+      cluster: clChashara,
+      w: 11,
+      d: 9,
+    },
+    {
+      id: 'prop_cargo',
+      variant: 'cargo',
+      bx: 64,
+      bz: 21,
+      mx: 64,
+      mz: 28,
+      bn: 'শীতলক্ষ্যা কার্গো',
+      en: 'SHITALAKSHYA CARGO',
+      sub: '৳9,000 · +৳560/MIN',
+      cluster: clFiveGhat,
+      w: 15,
+      d: 10,
+    },
+    {
+      id: 'prop_garments',
+      variant: 'garments',
+      bx: -54,
+      bz: 178,
+      mx: -54,
+      mz: 169.5,
+      bn: 'ফতুল্লা গার্মেন্টস',
+      en: 'FATULLAH GARMENTS',
+      sub: '৳16,000 · +৳1,050/MIN',
+      cluster: clBscic,
+      w: 22,
+      d: 12,
+    },
+    {
+      id: 'prop_duplex',
+      variant: 'duplex',
+      bx: 48,
+      bz: -150,
+      mx: 38.5,
+      mz: -150,
+      bn: 'জলসিঁড়ি লাক্সারি ডুপ্লেক্স',
+      en: 'JOLSHIRI LUXURY DUPLEX',
+      sub: '৳28,000 · +৳1,900/MIN',
+      cluster: clExpress,
+      w: 15,
+      d: 11,
+    },
+  ];
+
+  for (const pp of propPlacements) {
+    const pb = createPropertyBuilding(lCtx, pp.variant);
+    pb.position.set(pp.bx, 0, pp.bz);
+    pp.cluster.macroGroup.add(pb);
+    colliders.push({
+      minX: pp.bx - pp.w / 2,
+      maxX: pp.bx + pp.w / 2,
+      minZ: pp.bz - pp.d / 2,
+      maxZ: pp.bz + pp.d / 2,
+      maxY: 12,
+      kind: 'building',
+    });
+    minimapBuildings.push({ x: pp.bx, z: pp.bz, w: pp.w, d: pp.d, color: '#15803d' });
+    placeSign(pp.cluster.macroGroup, pp.mx, pp.mz - 2.2, 0, pp.bn, pp.en, pp.sub, '#14532d', '#86efac');
+    const pm = createPropertyMarker(false);
+    pm.group.position.set(pp.mx, 0, pp.mz);
+    scene.add(pm.group);
+    propertyMarkers.push({ propertyId: pp.id, x: pp.mx, z: pp.mz, ...pm });
+  }
+
+  // --- Natural Undulating Grassy Perimeter Hills (expanded to massive 2.1km x 2.36km horizon!) ---
+  const hillMatWest = new THREE.MeshLambertMaterial({
+    map: texLib.createGrassTexture(8, 8),
+    color: 0x899474,
+  });
+  const hillMatEast = new THREE.MeshLambertMaterial({
+    map: texLib.createGrassTexture(8, 8),
+    color: 0x7b9368,
+  });
+  const hillSpecs: Array<[number, number, number, number, number, boolean]> = [
+    [-640, -680, 145, 34, 190, true],
+    [-630, 60, 130, 28, 175, true],
+    [-620, 740, 145, 32, 185, true],
+    [-360, -1380, 190, 42, 140, true],
+    [120, -1400, 180, 38, 135, true],
+    [840, -1390, 210, 44, 150, false],
+    [1720, -640, 160, 48, 240, false],
+    [1740, 120, 175, 44, 260, false],
+    [1720, 820, 165, 42, 240, false],
+    [-120, 1240, 190, 36, 130, true],
+    [820, 1220, 210, 38, 140, false],
+  ];
+  hillSpecs.forEach(([hx, hz, rx, hh, rz, isWest], idx) => {
+    const hill = createScenicHill(isWest ? hillMatWest : hillMatEast, rx, hh, rz, idx * 1.9 + 0.7);
+    hill.position.set(hx, -0.35, hz);
+    scene.add(hill);
+  });
+
+  // =========================================================================
+  // 9B. RIGID HUB-OFFSET EXPANSION PASS (~4.2x LINEAR / ~17x AREA!)
+  // Shifts every outer ZoneCluster, collider, walkable, awning, garage, legal venue,
+  // property marker, and instanced queue item by its exact hub offset (dx, dz).
+  // =========================================================================
+  for (const cl of clusters) {
+    const [dx, dz] = getZoneShift(cl.centerX, cl.centerZ);
+    if (dx === 0 && dz === 0) continue;
+    cl.centerX += dx;
+    cl.centerZ += dz;
+    cl.macroGroup.position.x += dx;
+    cl.macroGroup.position.z += dz;
+    cl.detailGroup.position.x += dx;
+    cl.detailGroup.position.z += dz;
+  }
+  for (const c of colliders) {
+    const [dx, dz] = getZoneShift((c.minX + c.maxX) * 0.5, (c.minZ + c.maxZ) * 0.5);
+    c.minX += dx;
+    c.maxX += dx;
+    c.minZ += dz;
+    c.maxZ += dz;
+  }
+  for (const w of walkables) {
+    const [dx, dz] = getZoneShift((w.minX + w.maxX) * 0.5, (w.minZ + w.maxZ) * 0.5);
+    w.minX += dx;
+    w.maxX += dx;
+    w.minZ += dz;
+    w.maxZ += dz;
+  }
+  for (const b of minimapBuildings) {
+    const [dx, dz] = getZoneShift(b.x, b.z);
+    b.x += dx;
+    b.z += dz;
+  }
+  for (const p of minimapParks) {
+    const [dx, dz] = getZoneShift(p.x, p.z);
+    p.x += dx;
+    p.z += dz;
+  }
+  // Register Mayadip Island park AFTER the shift loop so it isn't double-shifted
+  minimapParks.push({ x: islandCenter.x, z: islandCenter.z, w: 62, d: 62, color: '#458046' });
+
+  for (const a of shelterAwnings) {
+    const [dx, dz] = getZoneShift(a.x, a.z);
+    a.x += dx;
+    a.z += dz;
+  }
+  for (const g of garages) {
+    const [dx, dz] = getZoneShift(g.x, g.z);
+    g.x += dx;
+    g.z += dz;
+  }
+  for (const v of legalVenues) {
+    const [dx, dz] = getZoneShift(v.x, v.z);
+    v.x += dx;
+    v.z += dz;
+  }
+  for (const pm of propertyMarkers) {
+    const [dx, dz] = getZoneShift(pm.x, pm.z);
+    pm.x += dx;
+    pm.z += dz;
+    pm.group.position.set(pm.x, 0, pm.z);
+  }
+  for (const t of treeQueue) {
+    const [dx, dz] = getZoneShift(t.x, t.z);
+    t.x += dx;
+    t.z += dz;
+  }
+  for (const p of palmQueue) {
+    const [dx, dz] = getZoneShift(p.x, p.z);
+    p.x += dx;
+    p.z += dz;
+  }
+  for (const pl of poleQueue) {
+    const [dx, dz] = getZoneShift(pl.x, pl.z);
+    pl.x += dx;
+    pl.z += dz;
+  }
+  for (const cb of cityBlockQueue) {
+    const [dx, dz] = getZoneShift(cb.x, cb.z);
+    cb.x += dx;
+    cb.z += dz;
+  }
+  for (let i = 0; i + 5 < cableLineVerts.length; i += 6) {
+    const mx = (cableLineVerts[i] + cableLineVerts[i + 3]) * 0.5;
+    const mz = (cableLineVerts[i + 2] + cableLineVerts[i + 5]) * 0.5;
+    const [dx, dz] = getZoneShift(mx, mz);
+    cableLineVerts[i] += dx;
+    cableLineVerts[i + 2] += dz;
+    cableLineVerts[i + 3] += dx;
+    cableLineVerts[i + 5] += dz;
+  }
+
+  // Build massive 4-lane & 6-lane highways, Jersey dividers, dual-arm streetlamps,
+  // 3 drive-through toll plazas, 7 green directional gantries, 5 roadside markets,
+  // lush paddy/mustard fields, freight rail spur & 420+ instanced roadside trees!
+  buildMegaHighwaysAndScenery({
+    scene,
+    texLib,
+    shadowTex,
+    concreteMat,
+    ironMat,
+    colliders,
+    minimapRoads,
+    minimapParks,
+    minimapBuildings,
+    makeCluster: (id, upazila, cx, cz, macroR, detailR) =>
+      makeCluster(id, upazila, cx, cz, macroR, detailR, false),
+  });
+
+  // Build 18 authentic Google Maps Narayanganj 3D landmarks (chunk-streamed, Free Fire optimized)
+  buildNarayanganjAuthenticPois({
+    texLib,
+    concreteMat,
+    brickMat: brickMats[0],
+    marbleMat,
+    ironMat,
+    colliders,
+    minimapBuildings,
+    minimapParks,
+    makeCluster: (id, upazila, cx, cz, macroR, detailR) =>
+      makeCluster(id, upazila, cx, cz, macroR, detailR, false),
+  });
+
+  // =========================================================================
+  // 10. FUNCTIONAL RIVER FERRIES & MAYADIP SPEEDBOAT (Mega-River Channels!)
+  // =========================================================================
+  // Shitalakshya Ferry (Hajiganj Ghat x=404 <-> Bandar Ghat x=496 at z=68)
   const sFerryVis = createFerryBarge(bdFlagTex, 'SHITALAKSHYA');
-  sFerryVis.group.position.set(92, -1.12, 68);
+  sFerryVis.group.position.set(406, -1.12, 68);
   scene.add(sFerryVis.group);
   ferries.push({
     id: 'ferry_shitalakshya',
     kind: 'ferry',
     label: 'Shitalakshya Ferry',
     group: sFerryVis.group,
-    ax: 90,
+    ax: 404,
     az: 68,
-    bx: 116,
+    bx: 496,
     bz: 68,
     y: -1.12,
     deckOffsetY: 1.05,
     halfW: 7.4,
     halfD: 3.9,
-    speed: 4.4,
+    speed: 9.2,
     t: 0.08,
     dir: 1,
     waitTimer: 2.5,
     waitDuration: 4.5,
-    lastX: 92,
+    lastX: 406,
     lastZ: 68,
     lanternMat: sFerryVis.lanternMat,
   });
 
-  // Bishnandi Meghna River Ferry (scenic operating ferry at z=-178)
+  // Bishnandi Meghna River Ferry (scenic operating ferry at z=-938)
   const bFerryVis = createFerryBarge(bdFlagTex, 'BISHNANDI');
-  bFerryVis.group.position.set(300, -1.12, -178);
+  bFerryVis.group.position.set(1198, -1.12, HWY_NORTH_EW_Z);
   scene.add(bFerryVis.group);
   ferries.push({
     id: 'ferry_bishnandi',
     kind: 'ferry',
     label: 'Bishnandi Meghna Ferry',
     group: bFerryVis.group,
-    ax: 298,
-    az: -178,
-    bx: 356,
-    bz: -178,
+    ax: 1196,
+    az: HWY_NORTH_EW_Z,
+    bx: 1340,
+    bz: HWY_NORTH_EW_Z,
     y: -1.12,
     deckOffsetY: 1.05,
     halfW: 7.4,
     halfD: 3.9,
-    speed: 5.5,
+    speed: 10.5,
     t: 0.02,
     dir: 1,
     waitTimer: 4.0,
     waitDuration: 5.0,
-    lastX: 300,
-    lastZ: -178,
+    lastX: 1198,
+    lastZ: HWY_NORTH_EW_Z,
     lanternMat: bFerryVis.lanternMat,
   });
 
   // Mayadip Island Speedboat (shuttles smoothly between Baidyer Bazar Jetty & Mayadip Island!)
   const sbVis = createSpeedboat();
-  sbVis.group.position.set(293, -1.06, 162);
+  sbVis.group.position.set(1188, -1.06, 722);
   sbVis.group.rotation.y = Math.PI / 2;
   scene.add(sbVis.group);
   ferries.push({
@@ -2289,21 +3538,21 @@ export function buildNarayanganjDistrict(
     kind: 'speedboat',
     label: 'Mayadip Speedboat',
     group: sbVis.group,
-    ax: 292,
-    az: 162,
-    bx: 306,
-    bz: 162,
+    ax: 1188,
+    az: 722,
+    bx: 1204,
+    bz: 722,
     y: -1.06,
     deckOffsetY: 0.9,
     halfW: 2.2,
     halfD: 1.8,
-    speed: 9.5,
+    speed: 11.5,
     t: 0,
     dir: 1,
     waitTimer: 3.0,
     waitDuration: 3.5,
-    lastX: 292,
-    lastZ: 162,
+    lastX: 1188,
+    lastZ: 722,
     lanternMat: sbVis.lanternMat,
   });
 
@@ -2391,48 +3640,91 @@ export function buildNarayanganjDistrict(
   addTraffic('rickshaw', chasharaRing, 4, 0.2, 3.3, 2);
   addTraffic('cng', chasharaRing, 2, 0.5, 6.2, 'THA 12-4091');
 
-  // Rupganj 4-Lane Expressway high-speed cars!
+  // Rupganj 6-Lane Expressway high-speed cars (Chashara -> Bhulta Interchange)!
   const expressLoop = [
-    { x: 5.2, z: -32 },
-    { x: 5.2, z: -285 },
-    { x: -5.2, z: -285 },
-    { x: -5.2, z: -32 },
+    { x: 6.2, z: -48 },
+    { x: 6.2, z: HWY_NORTH_EW_Z + 12 },
+    { x: -6.2, z: HWY_NORTH_EW_Z + 12 },
+    { x: -6.2, z: -48 },
   ];
-  addTraffic('car', expressLoop, 0, 0.2, 19, 0x2563eb);
-  addTraffic('car', expressLoop, 2, 0.45, 22, 0xe5e7eb);
-  addTraffic('cng', expressLoop, 0, 0.65, 11, 'THA 14-8821');
+  addTraffic('car', expressLoop, 0, 0.15, 25, 0x2563eb);
+  addTraffic('car', expressLoop, 0, 0.6, 27, 0xf8fafc);
+  addTraffic('car', expressLoop, 2, 0.35, 26, 0xe5e7eb);
+  addTraffic('cng', expressLoop, 2, 0.78, 14, 'THA 14-8821');
 
-  // Grand District Loop crossing BOTH Shitalakshya Bridges (Sadar -> Bandar/Sonargaon -> Araihazar -> Rupganj -> Sadar!)
-  const districtLoop = [
-    { x: 24, z: 3.2 },
-    { x: 202, z: 3.2 },
-    { x: 202, z: -175 },
-    { x: 4.5, z: -175 },
-    { x: 4.5, z: -22 },
+  // Bangabandhu Road 4-Lane South Highway (Chashara -> Nagar Bhaban -> Nitaiganj -> 3rd Bridge)!
+  const southLoop = [
+    { x: 5.0, z: 88 },
+    { x: 5.0, z: BRIDGE_THIRD_SHITALAKSHYA_Z - 14 },
+    { x: -5.0, z: BRIDGE_THIRD_SHITALAKSHYA_Z - 14 },
+    { x: -5.0, z: 88 },
   ];
-  addTraffic('car', districtLoop, 0, 0.35, 15, 0xf59e0b);
-  addTraffic('cng', districtLoop, 1, 0.25, 10, 'THA 15-3029');
-  addTraffic('car', districtLoop, 2, 0.4, 16, 0x10b981);
+  addTraffic('car', southLoop, 0, 0.2, 22, 0xd97706);
+  addTraffic('cng', southLoop, 0, 0.65, 13, 'THA 13-7740');
+  addTraffic('car', southLoop, 2, 0.4, 24, 0x3b82f6);
 
-  // Bandar Riverbank Road rickshaw
+  // Dhaka–Chattogram 6-Lane Highway N1 crossing Kanchpur Bridge (z = -560)!
+  const n1Loop = [
+    { x: -380, z: BRIDGE_KANCHPUR_Z + 5.8 },
+    { x: HWY_SONARGAON_NS_X - 10, z: BRIDGE_KANCHPUR_Z + 5.8 },
+    { x: HWY_SONARGAON_NS_X - 10, z: BRIDGE_KANCHPUR_Z - 5.8 },
+    { x: -380, z: BRIDGE_KANCHPUR_Z - 5.8 },
+  ];
+  addTraffic('car', n1Loop, 0, 0.18, 26, 0x10b981);
+  addTraffic('car', n1Loop, 0, 0.62, 28, 0xef4444);
+  addTraffic('car', n1Loop, 2, 0.38, 25, 0xf59e0b);
+  addTraffic('cng', n1Loop, 2, 0.8, 14, 'THA 15-3029');
+
+  // Old Dhaka–Narayanganj Road (Panchabati -> Fatullah -> Pagla)
   addTraffic(
-    'rickshaw',
+    'cng',
     [
-      { x: 149.5, z: 18 },
-      { x: 149.5, z: 192 },
-      { x: 154.5, z: 192 },
-      { x: 154.5, z: 18 },
+      { x: HWY_OLD_DHAKA_X - 3.5, z: 210 },
+      { x: HWY_OLD_DHAKA_X - 3.5, z: BRIDGE_KANCHPUR_Z + 22 },
+      { x: HWY_OLD_DHAKA_X + 3.5, z: BRIDGE_KANCHPUR_Z + 22 },
+      { x: HWY_OLD_DHAKA_X + 3.5, z: 210 },
     ],
     0,
-    0.4,
-    3.8,
-    1
+    0.45,
+    13,
+    'THA 17-2204'
+  );
+
+  // Nawab Salimullah Road (Hajiganj -> Siddhirganj -> Adamjee EPZ)
+  addTraffic(
+    'car',
+    [
+      { x: HWY_NAWAB_SALIMULLAH_X + 3.6, z: 20 },
+      { x: HWY_NAWAB_SALIMULLAH_X + 3.6, z: BRIDGE_KANCHPUR_Z + 22 },
+      { x: HWY_NAWAB_SALIMULLAH_X - 3.6, z: BRIDGE_KANCHPUR_Z + 22 },
+      { x: HWY_NAWAB_SALIMULLAH_X - 3.6, z: 20 },
+    ],
+    0,
+    0.3,
+    21,
+    0x64748b
+  );
+
+  // Bandar Riverbank Avenue traffic (Kanchpur Stand <-> 3rd Shitalakshya Bridge)
+  addTraffic(
+    'cng',
+    [
+      { x: HWY_BANDAR_NS_X - 3.2, z: BRIDGE_KANCHPUR_Z + 30 },
+      { x: HWY_BANDAR_NS_X - 3.2, z: BRIDGE_THIRD_SHITALAKSHYA_Z - 16 },
+      { x: HWY_BANDAR_NS_X + 3.2, z: BRIDGE_THIRD_SHITALAKSHYA_Z - 16 },
+      { x: HWY_BANDAR_NS_X + 3.2, z: BRIDGE_KANCHPUR_Z + 30 },
+    ],
+    0,
+    0.55,
+    12,
+    'THA 16-5120'
   );
 
   // =========================================================================
-  // 12. INTERACTIVE CHECKPOINTS FOR ALL 24 DISTRICT LANDMARKS!
+  // 12. INTERACTIVE CHECKPOINTS FOR ALL DISTRICT LANDMARKS!
   // =========================================================================
   for (const lm of DISTRICT_LANDMARKS) {
+    if (lm.kind === 'property') continue; // Properties use glowing 3D House pickup icons
     const kind = lm.kind === 'chaa' ? 'chaa' : 'spot';
     const bridgeH = getBridgeElevation(bridges, lm.x, lm.z);
     const baseY =
@@ -2461,9 +3753,392 @@ export function buildNarayanganjDistrict(
     });
   }
 
+  // =========================================================================
+  // 13. FLUSH GPU INSTANCED MESHES (Trees, Palms, Electric Poles, Cables & City Blocks)
+  // Collapses hundreds of repeated draw calls down to ~15 ultra-fast GPU batches!
+  // =========================================================================
+  const instDummy = new THREE.Object3D();
+  const instColor = new THREE.Color();
+  const blobShadowMat = new THREE.MeshBasicMaterial({
+    map: shadowTex,
+    transparent: true,
+    opacity: 0.56,
+    depthWrite: false,
+  });
+  const unitShadowGeo = new THREE.PlaneGeometry(1, 1);
+  unitShadowGeo.rotateX(-Math.PI / 2);
+
+  // 13A. Instanced Mango & Krishnachura Trees (low-poly smooth-shaded foliage + ground blob shadows)
+  if (treeQueue.length > 0) {
+    const trunkGeo = new THREE.CylinderGeometry(0.24, 0.42, 3.1, 7);
+    trunkGeo.computeVertexNormals();
+    const canopyGeo = new THREE.IcosahedronGeometry(1.95, 1);
+    canopyGeo.computeVertexNormals();
+
+    const mangoList = treeQueue.filter((t) => !t.isFlame);
+    const flameList = treeQueue.filter((t) => t.isFlame);
+
+    const trunkInst = new THREE.InstancedMesh(trunkGeo, barkMat, treeQueue.length);
+    const shadowInst = new THREE.InstancedMesh(unitShadowGeo, blobShadowMat, treeQueue.length);
+
+    treeQueue.forEach((t, i) => {
+      instDummy.position.set(t.x, t.baseY + 1.5 * t.sc, t.z);
+      instDummy.rotation.set(0, t.rotY, 0);
+      instDummy.scale.set(t.sc, t.sc, t.sc);
+      instDummy.updateMatrix();
+      trunkInst.setMatrixAt(i, instDummy.matrix);
+
+      instDummy.position.set(t.x, t.baseY + 0.03, t.z);
+      instDummy.rotation.set(0, 0, 0);
+      const sr = 6.2 * t.sc;
+      instDummy.scale.set(sr, 1, sr);
+      instDummy.updateMatrix();
+      shadowInst.setMatrixAt(i, instDummy.matrix);
+    });
+    trunkInst.instanceMatrix.needsUpdate = true;
+    shadowInst.instanceMatrix.needsUpdate = true;
+    trunkInst.computeBoundingSphere();
+    shadowInst.computeBoundingSphere();
+    scene.add(trunkInst, shadowInst);
+
+    const emitCanopyBatch = (
+      list: typeof treeQueue,
+      mat: THREE.Material,
+      tints: number[]
+    ) => {
+      if (list.length === 0) return;
+      // 3 overlapping organic puffs per tree = rich South Asian crown in 1 draw call!
+      const inst = new THREE.InstancedMesh(canopyGeo, mat, list.length * 3);
+      let k = 0;
+      for (let i = 0; i < list.length; i++) {
+        const t = list[i];
+        const cos = Math.cos(t.rotY);
+        const sin = Math.sin(t.rotY);
+        // Main wide lower crown
+        instDummy.position.set(t.x, t.baseY + 3.85 * t.sc, t.z);
+        instDummy.rotation.set(0.08, t.rotY, -0.05);
+        instDummy.scale.set(1.22 * t.sc, 0.86 * t.sc, 1.16 * t.sc);
+        instDummy.updateMatrix();
+        inst.setMatrixAt(k, instDummy.matrix);
+        instColor.setHex(tints[i % tints.length]);
+        inst.setColorAt(k, instColor);
+        k++;
+        // Side lobe
+        instDummy.position.set(t.x + cos * 1.15 * t.sc, t.baseY + 4.35 * t.sc, t.z + sin * 1.15 * t.sc);
+        instDummy.rotation.set(-0.12, t.rotY + 1.4, 0.1);
+        instDummy.scale.set(0.86 * t.sc, 0.68 * t.sc, 0.84 * t.sc);
+        instDummy.updateMatrix();
+        inst.setMatrixAt(k, instDummy.matrix);
+        instColor.setHex(tints[(i + 1) % tints.length]);
+        inst.setColorAt(k, instColor);
+        k++;
+        // Upper sunlit cap
+        instDummy.position.set(t.x - cos * 0.55 * t.sc, t.baseY + 5.15 * t.sc, t.z - sin * 0.55 * t.sc);
+        instDummy.rotation.set(0.15, t.rotY + 2.6, 0.08);
+        instDummy.scale.set(0.82 * t.sc, 0.66 * t.sc, 0.78 * t.sc);
+        instDummy.updateMatrix();
+        inst.setMatrixAt(k, instDummy.matrix);
+        instColor.setHex(tints[(i + 2) % tints.length]);
+        inst.setColorAt(k, instColor);
+        k++;
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.computeBoundingSphere();
+      scene.add(inst);
+    };
+
+    emitCanopyBatch(
+      mangoList,
+      new THREE.MeshLambertMaterial({ map: mangoLeafTex, color: 0xffffff }),
+      [0xdde5d3, 0xffffff, 0xc3cfb8]
+    );
+    emitCanopyBatch(
+      flameList,
+      new THREE.MeshLambertMaterial({ map: flameLeafTex, color: 0xffffff }),
+      [0xfff0e0, 0xf2d9c6, 0xe8cfb8]
+    );
+  }
+
+  // 13B. Instanced Coconut Palm Trees (trunks + 6 arched alpha-cutout pinnate fronds each + blob shadows)
+  if (palmQueue.length > 0) {
+    const pTrunkGeo = new THREE.CylinderGeometry(0.14, 0.34, 1.0, 6);
+    pTrunkGeo.translate(0, 0.5, 0);
+    pTrunkGeo.computeVertexNormals();
+
+    // Gently arched pinnate frond plane (pivot at palm hub base)
+    const frondGeo = new THREE.PlaneGeometry(1.55, 3.6, 1, 3);
+    const fPos = frondGeo.attributes.position as THREE.BufferAttribute;
+    for (let vi = 0; vi < fPos.count; vi++) {
+      const y = fPos.getY(vi) + 1.8; // shift 0..3.6 from base to tip
+      const u = y / 3.6;
+      const archZ = u * u * 1.45;
+      fPos.setY(vi, y);
+      fPos.setZ(vi, archZ);
+    }
+    frondGeo.computeVertexNormals();
+
+    const pTrunkInst = new THREE.InstancedMesh(pTrunkGeo, treeMats.palmBarkMat, palmQueue.length);
+    const pShadowInst = new THREE.InstancedMesh(unitShadowGeo, blobShadowMat, palmQueue.length);
+    const frondsPerPalm = 6;
+    const pFrondInst = new THREE.InstancedMesh(
+      frondGeo,
+      treeMats.palmFrondMat,
+      palmQueue.length * frondsPerPalm
+    );
+
+    let fk = 0;
+    palmQueue.forEach((p, i) => {
+      const lean = 0.08;
+      instDummy.position.set(p.x, p.baseY, p.z);
+      instDummy.rotation.set(lean * Math.cos(p.rotY), p.rotY, lean * Math.sin(p.rotY));
+      instDummy.scale.set(1, p.h, 1);
+      instDummy.updateMatrix();
+      pTrunkInst.setMatrixAt(i, instDummy.matrix);
+
+      // Approximate trunk top under slight lean
+      const topX = p.x - Math.sin(lean * Math.sin(p.rotY)) * p.h * 0.72;
+      const topY = p.baseY + p.h * 0.96;
+      const topZ = p.z + Math.sin(lean * Math.cos(p.rotY)) * p.h * 0.72;
+      for (let f = 0; f < frondsPerPalm; f++) {
+        const ang = p.rotY + (f / frondsPerPalm) * Math.PI * 2;
+        const droop = f % 2 === 0 ? 1.08 : 1.32;
+        instDummy.position.set(topX, topY, topZ);
+        instDummy.rotation.order = 'YXZ';
+        instDummy.rotation.set(droop, ang, 0);
+        const fScale = 0.88 + (f % 3) * 0.08;
+        instDummy.scale.set(fScale, fScale, fScale);
+        instDummy.updateMatrix();
+        pFrondInst.setMatrixAt(fk++, instDummy.matrix);
+      }
+      instDummy.rotation.order = 'XYZ';
+
+      instDummy.position.set(p.x, p.baseY + 0.03, p.z);
+      instDummy.rotation.set(0, 0, 0);
+      instDummy.scale.set(4.8, 1, 4.8);
+      instDummy.updateMatrix();
+      pShadowInst.setMatrixAt(i, instDummy.matrix);
+    });
+    pTrunkInst.instanceMatrix.needsUpdate = true;
+    pFrondInst.instanceMatrix.needsUpdate = true;
+    pShadowInst.instanceMatrix.needsUpdate = true;
+    pTrunkInst.computeBoundingSphere();
+    pFrondInst.computeBoundingSphere();
+    pShadowInst.computeBoundingSphere();
+    scene.add(pTrunkInst, pFrondInst, pShadowInst);
+  }
+
+  // 13C. Instanced Concrete Utility Poles, Streetlamps, Night Glow Halos & 1 Merged Overhead Cable Mesh
+  if (poleQueue.length > 0) {
+    const shaftGeo = new THREE.CylinderGeometry(0.11, 0.21, 8.1, 6);
+    shaftGeo.computeVertexNormals();
+    const crossGeo = new THREE.BoxGeometry(1.55, 0.11, 0.11);
+    const armGeo = new THREE.BoxGeometry(0.08, 0.08, 1.8);
+    const bulbGeo = new THREE.BoxGeometry(0.42, 0.12, 0.26);
+    const txGeo = new THREE.CylinderGeometry(0.35, 0.35, 1.0, 8);
+    txGeo.computeVertexNormals();
+
+    const sharedBulbMat = new THREE.MeshStandardMaterial({
+      color: 0xffe4ad,
+      emissive: new THREE.Color(0xffb44c),
+      emissiveIntensity: 0.35,
+      roughness: 0.2,
+    });
+    refs.lampBulbMats.push(sharedBulbMat);
+
+    const lampPoolMat = new THREE.MeshBasicMaterial({
+      map: lampGlowTex,
+      color: 0xffb24a,
+      transparent: true,
+      opacity: 0.18,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    const poleShaftInst = new THREE.InstancedMesh(shaftGeo, poleConcreteMat, poleQueue.length);
+    const poleCrossInst = new THREE.InstancedMesh(crossGeo, ironMat, poleQueue.length);
+    const poleArmInst = new THREE.InstancedMesh(armGeo, ironMat, poleQueue.length);
+    const poleBulbInst = new THREE.InstancedMesh(bulbGeo, sharedBulbMat, poleQueue.length);
+    const poleGlowInst = new THREE.InstancedMesh(unitShadowGeo, lampPoolMat, poleQueue.length);
+    const poleShadowInst = new THREE.InstancedMesh(unitShadowGeo, blobShadowMat, poleQueue.length);
+
+    const txPoles = poleQueue.filter((p) => p.hasTransformer);
+    const txInst =
+      txPoles.length > 0
+        ? new THREE.InstancedMesh(
+            txGeo,
+            new THREE.MeshLambertMaterial({ color: 0x454d55 }),
+            txPoles.length
+          )
+        : null;
+    let txIdx = 0;
+
+    poleQueue.forEach((p, i) => {
+      const cos = Math.cos(p.armRotY);
+      const sin = Math.sin(p.armRotY);
+
+      instDummy.position.set(p.x, 4.05, p.z);
+      instDummy.rotation.set(0, p.armRotY, 0);
+      instDummy.scale.set(1, 1, 1);
+      instDummy.updateMatrix();
+      poleShaftInst.setMatrixAt(i, instDummy.matrix);
+
+      instDummy.position.set(p.x, 6.95, p.z);
+      instDummy.updateMatrix();
+      poleCrossInst.setMatrixAt(i, instDummy.matrix);
+
+      instDummy.position.set(p.x + sin * 0.86, 7.65, p.z + cos * 0.86);
+      instDummy.rotation.set(-0.22, p.armRotY, 0);
+      instDummy.updateMatrix();
+      poleArmInst.setMatrixAt(i, instDummy.matrix);
+
+      const bx = p.x + sin * 1.66;
+      const bz = p.z + cos * 1.66;
+      instDummy.position.set(bx, 7.78, bz);
+      instDummy.rotation.set(0, p.armRotY, 0);
+      instDummy.updateMatrix();
+      poleBulbInst.setMatrixAt(i, instDummy.matrix);
+
+      // Soft warm ground light pool under every streetlamp (replaces dynamic PointLights!)
+      instDummy.position.set(bx, 0.04, bz);
+      instDummy.rotation.set(0, 0, 0);
+      instDummy.scale.set(6.4, 1, 6.4);
+      instDummy.updateMatrix();
+      poleGlowInst.setMatrixAt(i, instDummy.matrix);
+
+      instDummy.position.set(p.x, 0.025, p.z);
+      instDummy.scale.set(1.5, 1, 1.5);
+      instDummy.updateMatrix();
+      poleShadowInst.setMatrixAt(i, instDummy.matrix);
+
+      if (p.hasTransformer && txInst) {
+        instDummy.position.set(p.x - sin * 0.45, 5.65, p.z - cos * 0.45);
+        instDummy.rotation.set(0, p.armRotY, 0);
+        instDummy.scale.set(1, 1, 1);
+        instDummy.updateMatrix();
+        txInst.setMatrixAt(txIdx++, instDummy.matrix);
+      }
+    });
+
+    poleShaftInst.instanceMatrix.needsUpdate = true;
+    poleCrossInst.instanceMatrix.needsUpdate = true;
+    poleArmInst.instanceMatrix.needsUpdate = true;
+    poleBulbInst.instanceMatrix.needsUpdate = true;
+    poleGlowInst.instanceMatrix.needsUpdate = true;
+    poleShadowInst.instanceMatrix.needsUpdate = true;
+    poleShaftInst.computeBoundingSphere();
+    poleCrossInst.computeBoundingSphere();
+    poleArmInst.computeBoundingSphere();
+    poleBulbInst.computeBoundingSphere();
+    poleGlowInst.computeBoundingSphere();
+    poleShadowInst.computeBoundingSphere();
+    scene.add(poleShaftInst, poleCrossInst, poleArmInst, poleBulbInst, poleGlowInst, poleShadowInst);
+    if (txInst) {
+      txInst.instanceMatrix.needsUpdate = true;
+      txInst.computeBoundingSphere();
+      scene.add(txInst);
+    }
+  }
+
+  if (cableLineVerts.length > 0) {
+    const cableGeo = new THREE.BufferGeometry();
+    cableGeo.setAttribute('position', new THREE.Float32BufferAttribute(cableLineVerts, 3));
+    cableGeo.computeBoundingSphere();
+    const cableLines = new THREE.LineSegments(
+      cableGeo,
+      new THREE.LineBasicMaterial({ color: 0x15181c })
+    );
+    scene.add(cableLines);
+  }
+
+  // 13D. Instanced Repeated Neighborhood City Blocks (4 draw calls for 27 Bangladeshi apartment buildings!)
+  if (cityBlockQueue.length > 0) {
+    const facadeTex = texLib.createCityBlockFacadeTexture();
+    const blockFacadeMat = new THREE.MeshStandardMaterial({
+      map: facadeTex.map,
+      emissive: new THREE.Color(0xffc36d),
+      emissiveMap: facadeTex.emissiveMap,
+      emissiveIntensity: 0.08,
+      roughness: 0.88,
+      metalness: 0.02,
+    });
+    // Register in nightEmissiveWindows so ALL instanced city blocks glow warm at night together!
+    refs.nightEmissiveWindows.push(blockFacadeMat);
+
+    const blockBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const parapetGeo = new THREE.BoxGeometry(1.04, 0.65, 1.04);
+    const tankGeo = new THREE.CylinderGeometry(0.62, 0.62, 1.35, 8);
+    tankGeo.computeVertexNormals();
+
+    const blockWallInst = new THREE.InstancedMesh(blockBoxGeo, blockFacadeMat, cityBlockQueue.length);
+    const blockParapetInst = new THREE.InstancedMesh(parapetGeo, concreteMat, cityBlockQueue.length);
+    const blockTankInst = new THREE.InstancedMesh(tankGeo, tankBlackMat, cityBlockQueue.length);
+    const blockShadowInst = new THREE.InstancedMesh(unitShadowGeo, blobShadowMat, cityBlockQueue.length);
+
+    cityBlockQueue.forEach((b, i) => {
+      instDummy.position.set(b.x, b.h * 0.5, b.z);
+      instDummy.rotation.set(0, b.rotY, 0);
+      instDummy.scale.set(b.w, b.h, b.d);
+      instDummy.updateMatrix();
+      blockWallInst.setMatrixAt(i, instDummy.matrix);
+      instColor.setHex(b.tintHex);
+      blockWallInst.setColorAt(i, instColor);
+
+      instDummy.position.set(b.x, b.h + 0.32, b.z);
+      instDummy.scale.set(b.w, 1, b.d);
+      instDummy.updateMatrix();
+      blockParapetInst.setMatrixAt(i, instDummy.matrix);
+
+      // Authentic rooftop black plastic water tank (Gazi/RFL style!)
+      instDummy.position.set(b.x + b.w * 0.24, b.h + 1.25, b.z - b.d * 0.22);
+      instDummy.scale.set(1, 1, 1);
+      instDummy.updateMatrix();
+      blockTankInst.setMatrixAt(i, instDummy.matrix);
+
+      // Baked ground contact AO skirt underneath each block
+      instDummy.position.set(b.x, 0.025, b.z);
+      instDummy.scale.set(b.w * 1.32, 1, b.d * 1.32);
+      instDummy.updateMatrix();
+      blockShadowInst.setMatrixAt(i, instDummy.matrix);
+    });
+
+    blockWallInst.instanceMatrix.needsUpdate = true;
+    if (blockWallInst.instanceColor) blockWallInst.instanceColor.needsUpdate = true;
+    blockParapetInst.instanceMatrix.needsUpdate = true;
+    blockTankInst.instanceMatrix.needsUpdate = true;
+    blockShadowInst.instanceMatrix.needsUpdate = true;
+    blockWallInst.computeBoundingSphere();
+    blockParapetInst.computeBoundingSphere();
+    blockTankInst.computeBoundingSphere();
+    blockShadowInst.computeBoundingSphere();
+    scene.add(blockWallInst, blockParapetInst, blockTankInst, blockShadowInst);
+  }
+
+  // 14. Enterable Shopping Malls, Glass Luxury Showrooms & Multi-Story Rooftop Hotels
+  buildAllEnterableInteriors({
+    texLib,
+    shadowTex,
+    colliders,
+    walkables,
+    ramps,
+    escalators,
+    elevators,
+    showroomStands,
+    restaurants,
+    boutiques,
+    minimapBuildings,
+    makeCluster,
+  });
+
   return {
     colliders,
     walkables,
+    ramps,
+    escalators,
+    elevators,
+    showroomStands,
+    restaurants,
+    boutiques,
     bridges,
     rivers,
     clusters,
@@ -2484,15 +4159,23 @@ export function buildNarayanganjDistrict(
     refs,
     bounds,
     islandCenter,
-    speedboatJettyWest: { x: 282, z: 162 },
-    speedboatJettyEast: { x: 317, z: 162 },
-    shitalakshyaGhatWest: { x: 74, z: 68 },
-    shitalakshyaGhatEast: { x: 132, z: 68 },
-    bishnandiGhat: { x: 280, z: -178 },
+    speedboatJettyWest: { x: 1177, z: 722 },
+    speedboatJettyEast: { x: 1212, z: 722 },
+    shitalakshyaGhatWest: { x: 386, z: 68 },
+    shitalakshyaGhatEast: { x: 514, z: 68 },
+    bishnandiGhat: { x: 1175, z: HWY_NORTH_EW_Z },
     garages,
     garageVisuals,
     legalVenues,
     shelterAwnings,
     sirenBeacons,
+    expressTrain,
+    propertyMarkers,
+    styleShopPos: { x: -22, z: 10 },
+    hospitalPos: { x: 58, z: -10.8 },
+    lootableStores,
+    railGates,
+    hospitalHealRing,
+    hospitalHealIcon,
   };
 }

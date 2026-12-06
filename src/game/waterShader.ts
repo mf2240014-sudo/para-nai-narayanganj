@@ -29,7 +29,7 @@ export function createBangladeshiRiverMaterial(
     uTime: { value: 0 },
     uNight: { value: 0 },
     uRain: { value: 0 },
-    uSunDir: { value: new THREE.Vector3(-0.62, 0.22, -0.75).normalize() },
+    uSunDir: { value: new THREE.Vector3(-28, 72, -32).normalize() },
     uMoonDir: { value: new THREE.Vector3(0.42, 0.56, -0.71).normalize() },
     uFogColor: { value: initialFogColor.clone() },
     uFogDensity: { value: initialFogDensity },
@@ -148,25 +148,25 @@ export function createBangladeshiRiverMaterial(
         vec3 R = reflect(-V, N);
         float skyH = clamp(R.y, 0.0, 1.0);
 
-        vec3 skyDayRefl = mix(vec3(0.84, 0.56, 0.34), vec3(0.28, 0.34, 0.42), smoothstep(0.0, 0.55, skyH));
-        skyDayRefl = mix(skyDayRefl, vec3(0.32, 0.37, 0.42), uRain * 0.72);
+        vec3 skyDayRefl = mix(vec3(0.70, 0.86, 0.98), vec3(0.24, 0.54, 0.86), smoothstep(0.0, 0.58, skyH));
+        skyDayRefl = mix(skyDayRefl, vec3(0.42, 0.48, 0.54), uRain * 0.72);
         vec3 skyNightRefl = mix(vec3(0.11, 0.11, 0.15), vec3(0.03, 0.05, 0.11), smoothstep(0.0, 0.5, skyH));
         vec3 reflCol = mix(skyDayRefl, skyNightRefl, uNight);
 
-        vec3 col = mix(waterCol, reflCol, fresnel * 0.76);
+        vec3 col = mix(waterCol, reflCol, fresnel * 0.72);
 
-        // Warm subsurface murky scatter on backlit wave crests
+        // Subtle sunny greenish-gold scatter on sunlit wave crests
         float crest = clamp((hC + 0.22) * 1.4, 0.0, 1.0);
-        col += vec3(0.14, 0.15, 0.06) * crest * (1.0 - uNight) * (1.0 - uRain * 0.7) * 0.18;
+        col += vec3(0.11, 0.17, 0.11) * crest * (1.0 - uNight) * (1.0 - uRain * 0.7) * 0.22;
 
-        // Golden-hour specular sun reflection track (broad amber sheen + crisp water glitter)
+        // Crisp noon specular sun reflection track (bright sunlit sheen + sharp water glitter)
         vec3 L = normalize(uSunDir);
         vec3 H = normalize(L + V);
         float NoH = max(dot(N, H), 0.0);
         float sunVis = (1.0 - uNight) * (1.0 - uRain * 0.8);
-        float specBroad = pow(NoH, 24.0) * 0.42;
-        float specSharp = pow(NoH, 190.0) * 2.1;
-        col += vec3(1.0, 0.76, 0.44) * (specBroad + specSharp) * sunVis;
+        float specBroad = pow(NoH, 28.0) * 0.36;
+        float specSharp = pow(NoH, 210.0) * 2.25;
+        col += vec3(1.0, 0.97, 0.88) * (specBroad + specSharp) * sunVis;
 
         // Subtle cool moon reflection + distant warm bank-lamp shimmer at night
         vec3 Lm = normalize(uMoonDir);

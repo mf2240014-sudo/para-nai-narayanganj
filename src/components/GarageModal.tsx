@@ -39,6 +39,10 @@ export function GarageModal({
   const vehicleName =
     driveMode === 'supercar'
       ? 'GT Supercar'
+      : driveMode === 'suv'
+      ? 'Land Cruiser Prado V8'
+      : driveMode === 'motorbike'
+      ? 'Sports Superbike'
       : driveMode === 'cng'
       ? 'CNG Auto-Rickshaw'
       : 'Highway Sedan';

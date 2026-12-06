@@ -172,6 +172,14 @@ export class ProceduralTextureLibrary {
     this.drawCracks(ctx, s, rand, 7, 'rgba(12, 12, 13, 0.72)', 1.5, 11);
     this.drawCracks(ctx, s, rand, 5, 'rgba(128, 112, 92, 0.24)', 0.9, 8);
 
+    // Baked subtle warm sunlit center sheen & soft edge AO so roads pop without dynamic shadows
+    const baked = ctx.createRadialGradient(s * 0.5, s * 0.5, s * 0.08, s * 0.5, s * 0.5, s * 0.65);
+    baked.addColorStop(0, 'rgba(255, 224, 185, 0.07)');
+    baked.addColorStop(0.7, 'rgba(0, 0, 0, 0)');
+    baked.addColorStop(1, 'rgba(8, 8, 10, 0.2)');
+    ctx.fillStyle = baked;
+    ctx.fillRect(0, 0, s, s);
+
     return this.register(c, repeatX, repeatY, true, true);
   }
 
@@ -190,16 +198,21 @@ export class ProceduralTextureLibrary {
     return this.register(c, repeatX, repeatY, false, true);
   }
 
-  createHighwayTexture(repeatX = 1, repeatY = 16, lanes: 2 | 4 = 2): THREE.CanvasTexture {
+  createHighwayTexture(repeatX = 1, repeatY = 16, lanes: 2 | 4 | 6 = 2): THREE.CanvasTexture {
     const s = this.dim(512);
     const [c, ctx] = this.makeCanvas(s, s);
-    const rand = this.seededRandom(lanes === 4 ? 119 : 115);
+    const rand = this.seededRandom(lanes === 6 ? 123 : lanes === 4 ? 119 : 115);
 
     ctx.fillStyle = '#2d2f32';
     ctx.fillRect(0, 0, s, s);
 
     // Subtle longitudinal dark tire-wear tracks (realistic busy BD highway!)
-    const trackCols = lanes === 4 ? [0.16, 0.28, 0.37, 0.63, 0.72, 0.84] : [0.24, 0.36, 0.64, 0.76];
+    const trackCols =
+      lanes === 6
+        ? [0.12, 0.21, 0.28, 0.36, 0.42, 0.58, 0.64, 0.72, 0.79, 0.88]
+        : lanes === 4
+        ? [0.16, 0.28, 0.37, 0.63, 0.72, 0.84]
+        : [0.24, 0.36, 0.64, 0.76];
     for (const tc of trackCols) {
       const tx = tc * s;
       const g = ctx.createLinearGradient(tx - s * 0.05, 0, tx + s * 0.05, 0);
@@ -254,7 +267,20 @@ export class ProceduralTextureLibrary {
     drawWornStripe(s * 0.045, 0, shoulderW, s, '#d1c7b0');
     drawWornStripe(s * 0.955 - shoulderW, 0, shoulderW, s, '#d1c7b0');
 
-    if (lanes === 4) {
+    if (lanes === 6) {
+      const yw = Math.max(3, s * 0.015);
+      // Wide bold double-yellow median stripe for 6-lane national highway
+      drawWornStripe(s * 0.474, 0, yw, s, '#d9a922');
+      drawWornStripe(s * 0.511, 0, yw, s, '#d9a922');
+      const dashStep = s * 0.25;
+      const dashLen = s * 0.13;
+      for (let y = s * 0.05; y < s; y += dashStep) {
+        drawWornStripe(s * 0.188, y, yw * 0.82, dashLen, '#e2d9c5');
+        drawWornStripe(s * 0.332, y, yw * 0.82, dashLen, '#e2d9c5');
+        drawWornStripe(s * 0.654, y, yw * 0.82, dashLen, '#e2d9c5');
+        drawWornStripe(s * 0.798, y, yw * 0.82, dashLen, '#e2d9c5');
+      }
+    } else if (lanes === 4) {
       const yw = Math.max(3, s * 0.017);
       drawWornStripe(s * 0.476, 0, yw, s, '#c89a24');
       drawWornStripe(s * 0.508, 0, yw, s, '#c89a24');
@@ -275,6 +301,16 @@ export class ProceduralTextureLibrary {
 
     // Subtle tar cracks running over the faded paint too
     this.drawCracks(ctx, s, rand, 6, 'rgba(14, 14, 15, 0.72)', 1.5, 10);
+
+    // Baked curb contact-shadow AO along both shoulders + sunlit road crown sheen
+    const crown = ctx.createLinearGradient(0, 0, s, 0);
+    crown.addColorStop(0, 'rgba(10, 9, 8, 0.42)');
+    crown.addColorStop(0.08, 'rgba(10, 9, 8, 0.08)');
+    crown.addColorStop(0.5, 'rgba(255, 224, 186, 0.08)');
+    crown.addColorStop(0.92, 'rgba(10, 9, 8, 0.08)');
+    crown.addColorStop(1, 'rgba(10, 9, 8, 0.42)');
+    ctx.fillStyle = crown;
+    ctx.fillRect(0, 0, s, s);
 
     return this.register(c, repeatX, repeatY, true, true);
   }
@@ -449,11 +485,14 @@ export class ProceduralTextureLibrary {
     // Rising damp moss patches
     this.drawOrganicBlobs(ctx, s, rand, 20, (a) => `rgba(38, 52, 28, ${a})`, s * 0.04, s * 0.16, 0.12, 0.34);
 
+    // Baked top-eave & bottom-ground-contact AO gradient (gives rich depth without shadow maps!)
     const damp = ctx.createLinearGradient(0, 0, 0, s);
-    damp.addColorStop(0, 'rgba(26, 33, 22, 0.38)');
-    damp.addColorStop(0.22, 'rgba(26, 33, 22, 0.04)');
-    damp.addColorStop(0.76, 'rgba(26, 33, 22, 0.03)');
-    damp.addColorStop(1, 'rgba(28, 38, 22, 0.46)');
+    damp.addColorStop(0, 'rgba(16, 18, 12, 0.56)');
+    damp.addColorStop(0.16, 'rgba(20, 24, 16, 0.16)');
+    damp.addColorStop(0.32, 'rgba(255, 222, 188, 0.06)');
+    damp.addColorStop(0.72, 'rgba(22, 26, 16, 0.05)');
+    damp.addColorStop(0.9, 'rgba(18, 24, 14, 0.34)');
+    damp.addColorStop(1, 'rgba(12, 16, 10, 0.68)');
     ctx.fillStyle = damp;
     ctx.fillRect(0, 0, s, s);
 
@@ -549,12 +588,14 @@ export class ProceduralTextureLibrary {
       ctx.fillRect(rand() * s, rand() * s, 2, 1);
     }
 
-    // Top/bottom shadow & rising damp band
+    // Baked top-parapet & bottom-ground-contact AO gradient + subtle warm mid-wall lift
     const vGrad = ctx.createLinearGradient(0, 0, 0, s);
-    vGrad.addColorStop(0, 'rgba(30, 34, 26, 0.26)');
-    vGrad.addColorStop(0.18, 'rgba(30, 34, 26, 0)');
-    vGrad.addColorStop(0.84, 'rgba(30, 34, 26, 0)');
-    vGrad.addColorStop(1, 'rgba(34, 42, 26, 0.32)');
+    vGrad.addColorStop(0, 'rgba(18, 20, 14, 0.48)');
+    vGrad.addColorStop(0.15, 'rgba(22, 24, 18, 0.12)');
+    vGrad.addColorStop(0.38, 'rgba(255, 232, 204, 0.07)');
+    vGrad.addColorStop(0.78, 'rgba(22, 24, 18, 0.04)');
+    vGrad.addColorStop(0.92, 'rgba(18, 24, 14, 0.32)');
+    vGrad.addColorStop(1, 'rgba(14, 18, 12, 0.62)');
     ctx.fillStyle = vGrad;
     ctx.fillRect(0, 0, s, s);
 
@@ -585,6 +626,16 @@ export class ProceduralTextureLibrary {
       ctx.fillStyle = `rgba(${v},${v - 2},${v - 6},0.28)`;
       ctx.fillRect(rand() * s, rand() * s, 2, 1);
     }
+
+    // Baked vertical AO for crisp non-shadowed concrete piers & walls
+    const cAo = ctx.createLinearGradient(0, 0, 0, s);
+    cAo.addColorStop(0, 'rgba(18, 18, 16, 0.38)');
+    cAo.addColorStop(0.18, 'rgba(18, 18, 16, 0)');
+    cAo.addColorStop(0.82, 'rgba(18, 18, 16, 0)');
+    cAo.addColorStop(1, 'rgba(14, 16, 12, 0.5)');
+    ctx.fillStyle = cAo;
+    ctx.fillRect(0, 0, s, s);
+
     return this.register(c, repeatX, repeatY, true, true);
   }
 
@@ -661,6 +712,9 @@ export class ProceduralTextureLibrary {
       }
       ctx.fillRect(rand() * s, rand() * s, 2, 2 + Math.floor(rand() * 2));
     }
+
+    // Soft baked dappled ground shadow patches so wide terrain feels organic without shadow maps
+    this.drawOrganicBlobs(ctx, s, rand, 14, (a) => `rgba(18, 28, 14, ${a})`, s * 0.08, s * 0.24, 0.12, 0.26);
 
     return this.register(c, repeatX, repeatY, true, true);
   }
@@ -1423,13 +1477,102 @@ export class ProceduralTextureLibrary {
 
   createContactShadowTexture(): THREE.CanvasTexture {
     const [c, ctx] = this.makeCanvas(128, 128);
-    const g = ctx.createRadialGradient(64, 64, 8, 64, 64, 60);
-    g.addColorStop(0, 'rgba(10, 8, 7, 0.62)');
-    g.addColorStop(0.52, 'rgba(10, 8, 7, 0.28)');
+    const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
+    g.addColorStop(0, 'rgba(8, 6, 5, 0.74)');
+    g.addColorStop(0.45, 'rgba(10, 8, 7, 0.44)');
+    g.addColorStop(0.75, 'rgba(10, 8, 7, 0.14)');
     g.addColorStop(1, 'rgba(10, 8, 7, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 128, 128);
     return this.register(c, 1, 1, true);
+  }
+
+  /**
+   * Compact baked facade texture (weathered plaster + grilled windows + top/bottom AO)
+   * for GPU-instanced background neighborhood apartment blocks.
+   */
+  createCityBlockFacadeTexture(): { map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture } {
+    const w = this.dim(256);
+    const h = this.dim(256);
+    const [c, ctx] = this.makeCanvas(w, h);
+    const [ec, ectx] = this.makeCanvas(w, h);
+    const rand = this.seededRandom(947);
+
+    // Neutral light warm plaster base (tinted per-instance via InstancedMesh.setColorAt!)
+    ctx.fillStyle = '#d4cabd';
+    ctx.fillRect(0, 0, w, h);
+    ectx.fillStyle = '#000000';
+    ectx.fillRect(0, 0, w, h);
+
+    // Subtle horizontal floor slab ledges & rainwater streaks
+    const floors = 4;
+    const cols = 4;
+    const fh = h / floors;
+    const cw = w / cols;
+
+    for (let i = 0; i < 24; i++) {
+      const sx = rand() * w;
+      const sh = h * (0.18 + rand() * 0.45);
+      const sg = ctx.createLinearGradient(0, 0, 0, sh);
+      sg.addColorStop(0, `rgba(28, 34, 24, ${0.14 + rand() * 0.16})`);
+      sg.addColorStop(1, 'rgba(28, 34, 24, 0)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(sx, 0, 2 + rand() * 5, sh);
+    }
+
+    for (let f = 0; f < floors; f++) {
+      const fy = f * fh;
+      // Floor slab ledge highlight + baked underside shadow
+      ctx.fillStyle = 'rgba(245, 238, 226, 0.25)';
+      ctx.fillRect(0, fy, w, 2);
+      ctx.fillStyle = 'rgba(22, 18, 14, 0.36)';
+      ctx.fillRect(0, fy + 2, w, Math.max(3, fh * 0.09));
+
+      for (let col = 0; col < cols; col++) {
+        const wx = col * cw + cw * 0.18;
+        const wy = fy + fh * 0.24;
+        const ww = cw * 0.64;
+        const wh = fh * 0.54;
+
+        // Concrete sunshade chajja shadow above window
+        ctx.fillStyle = 'rgba(18, 16, 14, 0.48)';
+        ctx.fillRect(wx - 2, wy - 3, ww + 4, 4);
+
+        // Dark recessed glass pane
+        ctx.fillStyle = '#1f2933';
+        ctx.fillRect(wx, wy, ww, wh);
+        ctx.strokeStyle = '#5e564c';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(wx, wy, ww, wh);
+
+        // Mullion + security grill cross
+        ctx.fillStyle = '#15181c';
+        ctx.fillRect(wx + ww * 0.48, wy, 2, wh);
+        ctx.fillRect(wx, wy + wh * 0.48, ww, 1.5);
+
+        // Randomly lit warm/cool apartments for nighttime city skyline glow
+        if (rand() < 0.56) {
+          ectx.fillStyle = rand() < 0.72 ? '#ffbe62' : '#cbe4f9';
+          ectx.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
+          ectx.fillStyle = '#0f0c0a';
+          ectx.fillRect(wx + ww * 0.48, wy, 2, wh);
+        }
+      }
+    }
+
+    // Strong baked roof-eave & ground-contact AO gradient
+    const ao = ctx.createLinearGradient(0, 0, 0, h);
+    ao.addColorStop(0, 'rgba(14, 16, 12, 0.52)');
+    ao.addColorStop(0.14, 'rgba(14, 16, 12, 0.08)');
+    ao.addColorStop(0.8, 'rgba(14, 16, 12, 0.04)');
+    ao.addColorStop(1, 'rgba(10, 14, 10, 0.68)');
+    ctx.fillStyle = ao;
+    ctx.fillRect(0, 0, w, h);
+
+    return {
+      map: this.register(c, 1, 1, true, true),
+      emissiveMap: this.register(ec, 1, 1, true, true),
+    };
   }
 
   createSoftGlowTexture(hex: string): THREE.CanvasTexture {
@@ -1445,6 +1588,509 @@ export class ProceduralTextureLibrary {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 128, 128);
     return this.register(c, 1, 1, true);
+  }
+
+  /**
+   * Realistic non-cartoon South Asian human face map mapped onto UV sphere (front at u=0.25 -> rotateY(-PI/2) or u=0.5).
+   * Note: Three.js SphereGeometry places +Z seam-center at u = 0.25, so we center facial features at u = 0.25!
+   */
+  createSouthAsianFaceTexture(
+    skinHex: string,
+    beardStyle: 'none' | 'stubble' | 'trimmed' | 'mustache' = 'none',
+    female = false
+  ): THREE.CanvasTexture {
+    const w = 256;
+    const h = 256;
+    const [c, ctx] = this.makeCanvas(w, h);
+    const base = new THREE.Color(skinHex);
+    const r = Math.round(base.r * 255);
+    const g = Math.round(base.g * 255);
+    const b = Math.round(base.b * 255);
+
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle organic skin pore tone variation & forehead/chin baked AO
+    const vGrad = ctx.createLinearGradient(0, 0, 0, h);
+    vGrad.addColorStop(0, 'rgba(26, 16, 10, 0.42)');
+    vGrad.addColorStop(0.22, 'rgba(255, 236, 214, 0.12)');
+    vGrad.addColorStop(0.55, 'rgba(255, 224, 194, 0.04)');
+    vGrad.addColorStop(0.76, 'rgba(0, 0, 0, 0.05)');
+    vGrad.addColorStop(1, 'rgba(30, 16, 9, 0.48)');
+    ctx.fillStyle = vGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Three.js SphereGeometry places +Z center at u = 0.25
+    const cx = w * 0.25;
+    const eyeY = h * 0.455;
+    const eyeSpan = 16.4;
+
+    // Brow ridge highlight & forehead shading
+    const browLit = ctx.createRadialGradient(cx, eyeY - 17, 2, cx, eyeY - 17, 26);
+    browLit.addColorStop(0, 'rgba(255, 238, 216, 0.18)');
+    browLit.addColorStop(1, 'rgba(255, 238, 216, 0)');
+    ctx.fillStyle = browLit;
+    ctx.beginPath();
+    ctx.ellipse(cx, eyeY - 17, 26, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    for (const side of [-1, 1]) {
+      const ex = cx + side * eyeSpan;
+      // Orbital socket depth shadow
+      const orb = ctx.createRadialGradient(ex, eyeY + 2, 1.5, ex, eyeY + 2, 12.8);
+      orb.addColorStop(0, 'rgba(42, 22, 13, 0.30)');
+      orb.addColorStop(1, 'rgba(42, 22, 13, 0)');
+      ctx.fillStyle = orb;
+      ctx.beginPath();
+      ctx.arc(ex, eyeY + 2, 12.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Natural almond sclera
+      ctx.fillStyle = '#ece5da';
+      ctx.beginPath();
+      ctx.ellipse(ex, eyeY, 6.4, 3.1, side * -0.06, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rich dark brown South Asian iris + deeper pupil + crisp daylight specular catchlight
+      ctx.fillStyle = '#332016';
+      ctx.beginPath();
+      ctx.arc(ex, eyeY, 2.95, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0e0907';
+      ctx.beginPath();
+      ctx.arc(ex, eyeY, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.beginPath();
+      ctx.arc(ex - 0.9, eyeY - 0.9, 0.72, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Upper eyelid lash crease & lower lid contour
+      ctx.strokeStyle = '#140e0a';
+      ctx.lineWidth = female ? 3.1 : 2.2;
+      ctx.beginPath();
+      ctx.ellipse(ex, eyeY - 0.5, 6.8, 3.0, side * -0.06, Math.PI * 1.06, Math.PI * 1.94);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(46, 26, 16, 0.34)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.ellipse(ex, eyeY - 4.0, 6.4, 2.6, side * -0.05, Math.PI * 1.12, Math.PI * 1.88);
+      ctx.stroke();
+
+      // Sculpted realistic eyebrow (tapered outer tail)
+      ctx.strokeStyle = '#140f0c';
+      ctx.lineWidth = female ? 2.8 : 4.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(ex - side * 7.4, eyeY - 8.8);
+      ctx.quadraticCurveTo(ex + side * 0.5, eyeY - 12.2, ex + side * 8.2, eyeY - 8.2);
+      ctx.stroke();
+    }
+
+    // Optional small traditional tip (bindi) for select saree/salwar female NPCs
+    if (female && ((r + g) % 3 === 0)) {
+      ctx.fillStyle = '#8f1d24';
+      ctx.beginPath();
+      ctx.arc(cx, eyeY - 10.5, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Sculpted nose bridge highlight, side planes & distinct nostrils
+    ctx.strokeStyle = 'rgba(255, 236, 212, 0.28)';
+    ctx.lineWidth = 3.0;
+    ctx.beginPath();
+    ctx.moveTo(cx, eyeY + 2);
+    ctx.lineTo(cx, h * 0.585);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(38, 20, 12, 0.38)';
+    ctx.beginPath();
+    ctx.ellipse(cx, h * 0.605, 7.8, 3.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(22, 11, 7, 0.56)';
+    ctx.beginPath();
+    ctx.ellipse(cx - 3.6, h * 0.606, 2.0, 1.15, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(cx + 3.6, h * 0.606, 2.0, 1.15, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle nasolabial & cheekbone contour shading
+    for (const side of [-1, 1]) {
+      const ch = ctx.createRadialGradient(cx + side * 24, h * 0.57, 2, cx + side * 24, h * 0.57, 14);
+      ch.addColorStop(0, female ? 'rgba(130, 58, 48, 0.14)' : 'rgba(42, 24, 14, 0.22)');
+      ch.addColorStop(1, 'rgba(42, 24, 14, 0)');
+      ctx.fillStyle = ch;
+      ctx.beginPath();
+      ctx.arc(cx + side * 24, h * 0.57, 14, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Jaw edge contour
+      ctx.strokeStyle = 'rgba(34, 18, 10, 0.16)';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(cx + side * 9, h * 0.62);
+      ctx.quadraticCurveTo(cx + side * 14, h * 0.67, cx + side * 11, h * 0.72);
+      ctx.stroke();
+    }
+
+    // Realistic beard / stubble / mustache shading along male jawline
+    if (!female && beardStyle !== 'none') {
+      if (beardStyle === 'stubble') {
+        ctx.fillStyle = 'rgba(24, 17, 13, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(cx, h * 0.735, 31, 22, 0, 0, Math.PI);
+        ctx.fill();
+        ctx.fillRect(cx - 15, h * 0.638, 30, 5.2);
+        // Fine stubble dots
+        ctx.fillStyle = 'rgba(18, 13, 10, 0.24)';
+        for (let i = 0; i < 95; i++) {
+          const sx = cx + ((i * 37) % 52) - 26;
+          const sy = h * 0.64 + ((i * 29) % 44);
+          ctx.fillRect(sx, sy, 1.3, 1.3);
+        }
+      } else if (beardStyle === 'trimmed') {
+        ctx.fillStyle = 'rgba(18, 13, 10, 0.76)';
+        ctx.beginPath();
+        ctx.moveTo(cx - 34, h * 0.57);
+        ctx.quadraticCurveTo(cx - 28, h * 0.85, cx, h * 0.885);
+        ctx.quadraticCurveTo(cx + 28, h * 0.85, cx + 34, h * 0.57);
+        ctx.lineTo(cx + 24, h * 0.645);
+        ctx.quadraticCurveTo(cx, h * 0.76, cx - 24, h * 0.645);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(16, 12, 9, 0.82)';
+        ctx.beginPath();
+        ctx.ellipse(cx, h * 0.652, 13.5, 3.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (beardStyle === 'mustache') {
+        ctx.fillStyle = 'rgba(18, 13, 10, 0.84)';
+        ctx.beginPath();
+        ctx.ellipse(cx, h * 0.652, 14.5, 4.0, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Natural sculpted lips (upper bow + lower fuller lip + subtle highlight)
+    ctx.fillStyle = female ? '#8c3939' : '#764336';
+    ctx.beginPath();
+    ctx.moveTo(cx - 10.5, h * 0.695);
+    ctx.quadraticCurveTo(cx - 4.5, h * 0.676, cx, h * 0.686);
+    ctx.quadraticCurveTo(cx + 4.5, h * 0.676, cx + 10.5, h * 0.695);
+    ctx.quadraticCurveTo(cx, h * 0.718, cx - 10.5, h * 0.695);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(34, 15, 11, 0.55)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(cx - 10.2, h * 0.695);
+    ctx.lineTo(cx + 10.2, h * 0.695);
+    ctx.stroke();
+
+    ctx.fillStyle = female ? 'rgba(255, 224, 224, 0.25)' : 'rgba(255, 228, 206, 0.14)';
+    ctx.beginPath();
+    ctx.ellipse(cx, h * 0.704, 4.4, 1.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    return this.register(c, 1, 1, true, false);
+  }
+
+  /**
+   * Authentic Bangladeshi woven clothing textures (256x256) with zippers, collars, buttons, denim seams & fabric AO.
+   */
+  createClothingTexture(
+    style: 'shirt' | 'panjabi' | 'denim' | 'saree' | 'salwar' | 'lungi' | 'jacket',
+    baseHex: string,
+    accentHex = '#d9b56c'
+  ): THREE.CanvasTexture {
+    const s = 256;
+    const [c, ctx] = this.makeCanvas(s, s);
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, s, s);
+
+    if (style === 'jacket') {
+      // Matte street leather / heavy canvas bomber weave + vertical zipper + pocket seams + lapels
+      ctx.fillStyle = 'rgba(255,255,255,0.035)';
+      for (let i = 0; i < s; i += 4) ctx.fillRect(0, i, s, 1);
+      // Center seam & metallic zipper (u = 0.25 on Lathe/Cylinder front or 0.5 -> draw both subtle or center 0.25+0.5)
+      for (const zx of [s * 0.25, s * 0.5]) {
+        ctx.fillStyle = 'rgba(0,0,0,0.34)';
+        ctx.fillRect(zx - 5, 0, 10, s);
+        ctx.fillStyle = 'rgba(218, 224, 232, 0.75)';
+        for (let y = 10; y < s - 12; y += 7) {
+          ctx.fillRect(zx - 1.5, y, 3, 3.5);
+        }
+      }
+      // Subtle stitched side pockets & shoulder yoke
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(18, s * 0.14, s - 36, 1);
+      ctx.strokeRect(s * 0.08, s * 0.54, 42, 48);
+      ctx.strokeRect(s * 0.36, s * 0.54, 42, 48);
+      ctx.setLineDash([]);
+      // Ribbed bottom hem
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(0, s - 22, s, 22);
+      for (let x = 0; x < s; x += 6) {
+        ctx.fillStyle = 'rgba(255,255,255,0.07)';
+        ctx.fillRect(x, s - 22, 2, 22);
+      }
+    } else if (style === 'lungi') {
+      ctx.fillStyle = 'rgba(248, 244, 232, 0.34)';
+      for (let i = 0; i < s; i += 32) {
+        ctx.fillRect(i, 0, 6, s);
+        ctx.fillRect(0, i, s, 6);
+      }
+      ctx.fillStyle = 'rgba(12, 16, 22, 0.36)';
+      for (let i = 16; i < s; i += 32) {
+        ctx.fillRect(i, 0, 10, s);
+        ctx.fillRect(0, i, s, 8);
+      }
+      ctx.fillStyle = accentHex;
+      ctx.globalAlpha = 0.28;
+      for (let i = 0; i < s; i += 64) {
+        ctx.fillRect(i + 8, 0, 4, s);
+        ctx.fillRect(0, i + 8, s, 4);
+      }
+      ctx.globalAlpha = 1;
+    } else if (style === 'shirt') {
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      for (let x = 0; x < s; x += 14) ctx.fillRect(x, 0, 2, s);
+      ctx.fillStyle = 'rgba(0,0,0,0.07)';
+      for (let y = 0; y < s; y += 18) ctx.fillRect(0, y, s, 2);
+      // Button placket along front seam + crisp stitching & chest pocket
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.fillRect(s * 0.47, 0, 14, s);
+      ctx.fillStyle = 'rgba(248,244,234,0.82)';
+      for (let by = 28; by < s - 18; by += 32) {
+        ctx.beginPath();
+        ctx.arc(s * 0.5, by, 3.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(s * 0.58, s * 0.22, 34, 38);
+      // Collar fold shading at top
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.fillRect(0, 0, s, 14);
+    } else if (style === 'panjabi') {
+      ctx.fillStyle = 'rgba(255,255,255,0.05)';
+      for (let y = 0; y < s; y += 6) ctx.fillRect(0, y, s, 1.5);
+      ctx.fillStyle = accentHex;
+      ctx.globalAlpha = 0.78;
+      ctx.fillRect(s * 0.44, 0, 28, s * 0.54);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(s * 0.465, 8, 16, s * 0.46);
+      ctx.fillStyle = accentHex;
+      for (let by = 22; by < s * 0.48; by += 20) {
+        ctx.fillRect(s * 0.485, by, 6, 6);
+      }
+    } else if (style === 'denim') {
+      // Diagonal twill denim weave + subtle vertical thigh fade + double amber outseam stitch
+      ctx.strokeStyle = 'rgba(220, 232, 248, 0.08)';
+      ctx.lineWidth = 1.5;
+      for (let i = -s; i < s * 2; i += 6) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i - s, s);
+        ctx.stroke();
+      }
+      const wear = ctx.createLinearGradient(0, 0, s, 0);
+      wear.addColorStop(0, 'rgba(0,0,0,0.24)');
+      wear.addColorStop(0.5, 'rgba(224,236,252,0.13)');
+      wear.addColorStop(1, 'rgba(0,0,0,0.24)');
+      ctx.fillStyle = wear;
+      ctx.fillRect(0, 0, s, s);
+      // Contrast amber denim side seam & knee crease
+      ctx.strokeStyle = 'rgba(202, 148, 72, 0.48)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(s * 0.04, 0);
+      ctx.lineTo(s * 0.04, s);
+      ctx.moveTo(s * 0.96, 0);
+      ctx.lineTo(s * 0.96, s);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (style === 'saree') {
+      ctx.fillStyle = accentHex;
+      ctx.fillRect(0, s - 44, s, 36);
+      ctx.fillStyle = 'rgba(20,10,8,0.34)';
+      ctx.fillRect(0, s - 48, s, 6);
+      ctx.fillRect(0, s - 28, s, 4);
+      ctx.fillStyle = accentHex;
+      ctx.globalAlpha = 0.48;
+      for (let y = 32; y < s - 56; y += 44) {
+        for (let x = (y % 88 === 32 ? 16 : 40); x < s; x += 48) {
+          ctx.beginPath();
+          ctx.moveTo(x, y - 8);
+          ctx.lineTo(x + 8, y);
+          ctx.lineTo(x, y + 8);
+          ctx.lineTo(x - 8, y);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+    } else if (style === 'salwar') {
+      ctx.fillStyle = accentHex;
+      ctx.globalAlpha = 0.56;
+      ctx.fillRect(0, s - 28, s, 20);
+      ctx.fillRect(s * 0.35, 0, s * 0.30, 58);
+      for (let y = 74; y < s - 36; y += 34) {
+        for (let x = 24; x < s; x += 42) {
+          ctx.beginPath();
+          ctx.arc(x, y, 4.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Subtle fabric fold wrinkles + vertical AO shading
+    ctx.strokeStyle = 'rgba(0,0,0,0.09)';
+    ctx.lineWidth = 3;
+    for (let w = 0; w < 5; w++) {
+      const wy = s * (0.28 + w * 0.14);
+      ctx.beginPath();
+      ctx.moveTo(s * 0.12, wy);
+      ctx.quadraticCurveTo(s * 0.5, wy + (w % 2 === 0 ? 7 : -6), s * 0.88, wy + 2);
+      ctx.stroke();
+    }
+
+    const ao = ctx.createLinearGradient(0, 0, 0, s);
+    ao.addColorStop(0, 'rgba(255,255,255,0.09)');
+    ao.addColorStop(0.5, 'rgba(0,0,0,0)');
+    ao.addColorStop(1, 'rgba(0,0,0,0.32)');
+    ctx.fillStyle = ao;
+    ctx.fillRect(0, 0, s, s);
+
+    return this.register(c, 1, 1, true, false);
+  }
+
+  /** Weathered striped poly-tarpaulin texture for GPU-instanced Bangladeshi footpath hawker awnings. */
+  createTarpaulinTexture(): THREE.CanvasTexture {
+    const s = 128;
+    const [c, ctx] = this.makeCanvas(s, s);
+    ctx.fillStyle = '#ececec';
+    ctx.fillRect(0, 0, s, s);
+    for (let x = 0; x < s; x += 16) {
+      ctx.fillStyle = x % 32 === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(20,24,28,0.22)';
+      ctx.fillRect(x, 0, 16, s);
+    }
+    // Woven HDPE crosshatch lines + dust at edges
+    ctx.strokeStyle = 'rgba(0,0,0,0.09)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < s; i += 8) {
+      ctx.beginPath();
+      ctx.moveTo(0, i);
+      ctx.lineTo(s, i);
+      ctx.stroke();
+    }
+    const edge = ctx.createLinearGradient(0, 0, 0, s);
+    edge.addColorStop(0, 'rgba(30,24,18,0.34)');
+    edge.addColorStop(0.2, 'rgba(0,0,0,0)');
+    edge.addColorStop(0.8, 'rgba(0,0,0,0)');
+    edge.addColorStop(1, 'rgba(30,24,18,0.42)');
+    ctx.fillStyle = edge;
+    ctx.fillRect(0, 0, s, s);
+    return this.register(c, 1, 1, true, true);
+  }
+
+  /** Traditional Bengali 21st February Alpana walkway motif for Central Shaheed Minar steps. */
+  createAlpanaTexture(): THREE.CanvasTexture {
+    const [c, ctx] = this.makeCanvas(256, 256);
+    ctx.fillStyle = '#7f1d1d';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = '#f8f5ec';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(10, 10, 236, 236);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(20, 20, 216, 216);
+
+    // Central lotus mandala
+    ctx.save();
+    ctx.translate(128, 128);
+    for (let i = 0; i < 12; i++) {
+      ctx.rotate((Math.PI * 2) / 12);
+      ctx.fillStyle = i % 2 === 0 ? '#f8f5ec' : '#fde68a';
+      ctx.beginPath();
+      ctx.ellipse(0, -56, 12, 28, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.arc(0, 0, 30, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fffbeb';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.restore();
+    return this.register(c, 1, 1, true, false);
+  }
+
+  /** Brightly lit crimson-velvet gold jewelry showcase texture for Kalir Bazar Swarnapatti shops. */
+  createGoldDisplayTexture(): THREE.CanvasTexture {
+    const [c, ctx] = this.makeCanvas(256, 128);
+    const bg = ctx.createLinearGradient(0, 0, 0, 128);
+    bg.addColorStop(0, '#5a1118');
+    bg.addColorStop(1, '#2c060a');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 256, 128);
+
+    // Warm overhead LED strip sheen
+    const led = ctx.createLinearGradient(0, 0, 0, 36);
+    led.addColorStop(0, 'rgba(255, 242, 188, 0.55)');
+    led.addColorStop(1, 'rgba(255, 242, 188, 0)');
+    ctx.fillStyle = led;
+    ctx.fillRect(0, 0, 256, 36);
+
+    // Gold necklace busts & shimmering bangle rows
+    for (let x = 28; x < 240; x += 50) {
+      ctx.fillStyle = '#3b090f';
+      ctx.beginPath();
+      ctx.moveTo(x - 16, 108);
+      ctx.lineTo(x - 10, 44);
+      ctx.lineTo(x + 10, 44);
+      ctx.lineTo(x + 16, 108);
+      ctx.closePath();
+      ctx.fill();
+
+      // Layered 22K gold haar (bridal necklace)
+      ctx.strokeStyle = '#ffd54f';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(x, 48, 12, 0.25, Math.PI - 0.25);
+      ctx.stroke();
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(x, 54, 15, 0.2, Math.PI - 0.2);
+      ctx.stroke();
+
+      // Pendant glint
+      ctx.fillStyle = '#fff7cc';
+      ctx.beginPath();
+      ctx.arc(x, 70, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Subtle glass frame & diagonal reflection
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, 252, 124);
+    ctx.fillStyle = 'rgba(255,255,255,0.09)';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(75, 0);
+    ctx.lineTo(35, 128);
+    ctx.lineTo(0, 128);
+    ctx.closePath();
+    ctx.fill();
+
+    return this.register(c, 1, 1, true, false);
   }
 
   disposeAll(): void {
